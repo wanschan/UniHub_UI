@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  只在 debug 包生效：把内置浏览器导出来，方便用 adb 直接拉起某个页面做抓取调试。
+
+      adb shell am start -n com.example.applicationoneapp/.ui.BrowserActivity \
+        -e extra_url file:///android_asset/timetable_zf_sample.html
+
+  release 包里 BrowserActivity 仍然是 exported=false。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <application>
+        <activity
+            android:name=".ui.BrowserActivity"
+            android:exported="true"
+            tools:replace="android:exported" />
+    </application>
+</manifest>

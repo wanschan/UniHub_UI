@@ -59,6 +59,11 @@ class LaunchActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemePrefs.apply(this)
         super.onCreate(savedInstanceState)
+        // 已登录：不播开场动画，直接显示「图标居中」的极简启动页，短停后进主页。
+        if (AuthStore.isLoggedIn(this)) {
+            buildStaticLaunch()
+            return
+        }
         buildUi()
         if (ThemePrefs.isDark(this)) {
             prepareDark()
@@ -67,6 +72,19 @@ class LaunchActivity : AppCompatActivity() {
             screen.setBackgroundColor(Color.BLACK)
             screen.post { sequence() }
         }
+    }
+
+    /** 已登录时的极简启动页：只有居中图标，无动画，短停后进主页 */
+    private fun buildStaticLaunch() {
+        screen = FrameLayout(this).apply { setBackgroundColor(Pal.bg(this@LaunchActivity)) }
+        val iconSize = dpF(this, 96f * s).toInt()
+        screen.addView(ImageView(this).apply {
+            setImageResource(R.drawable.ic_logo_mark)
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+        }, FrameLayout.LayoutParams(iconSize, iconSize).apply { gravity = Gravity.CENTER })
+        setContentView(screen)
+        screen.setOnClickListener { route() }
+        handler.postDelayed({ route() }, 450)
     }
 
     // ------------------------------------------------------------------ UI

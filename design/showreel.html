@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-page-node-id="ncQJbWWI8FMuTkPDcXujd1">
+<head data-page-node-id="A8RbcZMZ7p4zFk6RN4O22f">
+<meta charset="UTF-8" data-page-node-id="ViEc6z0gUvXEqCSJpOKfxQ">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" data-page-node-id="EhDyY5fZ0pJtuoduqNSga7">
+<meta name="color-scheme" content="dark light" data-page-node-id="dxzpItKUsMeSkCVfGMScxM">
+<meta name="theme-color" content="#0b0b0c" data-page-node-id="PH9f3mjXVFCaszKKtjehzk">
+<title>UniHub 校联 · 动态介绍</title>
+<link rel="icon" href="../app/src/main/res/drawable-xxhdpi/ic_logo_mark.png" data-page-node-id="bkoLtC1dNmJefvNxlukng2">
+<style>
+  :root{
+    --font: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+            "HarmonyOS Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+    --accent:#E8663A;
+    --accent-soft:rgba(232,102,58,.16);
+    --ease: cubic-bezier(.22,.68,0,1);
+  }
+  html[data-theme="dark"]{
+    --page-bg:#050506;
+    --screen-bg:#0b0b0c;
+    --surface:rgba(255,255,255,.045);
+    --surface-hover:rgba(255,255,255,.08);
+    --stroke:rgba(255,255,255,.09);
+    --stroke-strong:rgba(255,255,255,.18);
+    --text:#f4f4f5;
+    --text-2:#a1a1aa;
+    --text-3:#6a6a72;
+    --shot-bg:#111113;
+    --glass-tint:rgba(255,255,255,.42);
+    --glass-border:rgba(255,255,255,.58);
+    --glass-inset:rgba(255,255,255,.96);
+  }
+  html[data-theme="light"]{
+    --page-bg:#ececec;
+    --screen-bg:#ffffff;
+    --surface:rgba(9,9,11,.045);
+    --surface-hover:rgba(9,9,11,.075);
+    --stroke:rgba(9,9,11,.095);
+    --stroke-strong:rgba(9,9,11,.20);
+    --text:#0a0a0b;
+    --text-2:#55555d;
+    --text-3:#8c8c94;
+    --shot-bg:#f2f2f4;
+    --glass-tint:rgba(255,255,255,.50);
+    --glass-border:rgba(9,9,11,.075);
+    --glass-inset:rgba(255,255,255,1);
+  }
+
+  *,*::before,*::after{ box-sizing:border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0; font-family:var(--font); color:var(--text); background:var(--page-bg);
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+    overflow:hidden;
+    transition:background .45s var(--ease), color .45s var(--ease);
+  }
+  ::selection{ background:var(--accent); color:#fff; }
+
+  /* ---------- 背景氛围光 ---------- */
+  .stage{
+    position:relative; width:100%; height:100vh; height:100dvh;
+    overflow:hidden; isolation:isolate;
+  }
+  .stage::before{
+    content:""; position:absolute; inset:0; z-index:0; pointer-events:none;
+    background:
+      radial-gradient(60% 46% at 12% 0%, rgba(232,102,58,.12), transparent 62%),
+      radial-gradient(55% 50% at 92% 100%, rgba(232,102,58,.08), transparent 60%),
+      radial-gradient(40% 40% at 70% 20%, rgba(255,255,255,.035), transparent 70%);
+  }
+  html[data-theme="light"] .stage::before{
+    background:
+      radial-gradient(60% 46% at 12% 0%, rgba(232,102,58,.10), transparent 62%),
+      radial-gradient(55% 50% at 92% 100%, rgba(232,102,58,.07), transparent 60%);
+  }
+
+  /* ---------- 顶部栏 ---------- */
+  .topbar{
+    position:absolute; top:0; left:0; right:0; z-index:20;
+    display:flex; align-items:center; gap:12px;
+    padding:calc(18px + env(safe-area-inset-top)) 24px 16px;
+  }
+  .brand{
+    width:42px; height:42px; border-radius:13px; display:grid; place-items:center; flex:0 0 auto;
+    background:#ffffff; border:1px solid var(--stroke); overflow:hidden;
+    box-shadow:0 8px 22px -10px rgba(0,0,0,.5);
+  }
+  .brand img{ width:32px; height:32px; display:block; object-fit:contain; }
+  .brand-title{ flex:1; min-width:0; }
+  .brand-title h1{ margin:0; font-size:17px; font-weight:800; letter-spacing:.2px; }
+  .brand-title p{ margin:2px 0 0; font-size:11.5px; color:var(--text-3); letter-spacing:.3px; }
+  .icon-btn{
+    width:40px; height:40px; flex:0 0 auto; border-radius:12px; display:grid; place-items:center;
+    background:var(--surface); border:1px solid var(--stroke); color:var(--text-2); cursor:pointer;
+    backdrop-filter:blur(12px); -webkit-backdrop-filter:blur(12px);
+    transition:transform .35s var(--ease), background .25s, color .25s, border-color .25s;
+  }
+  .icon-btn:hover{ background:var(--surface-hover); color:var(--text); border-color:var(--stroke-strong); }
+  .icon-btn:active{ transform:scale(.92); }
+  .icon-btn svg{ width:18px; height:18px; }
+
+  /* ---------- 主标题 ---------- */
+  .headline{
+    position:absolute; top:calc(88px + env(safe-area-inset-top)); left:24px; right:24px; z-index:10;
+    pointer-events:none;
+  }
+  .headline .eyebrow{
+    margin:0 0 10px; font-size:10px; font-weight:750; letter-spacing:2.6px;
+    color:var(--text-3); text-transform:uppercase;
+  }
+  .headline .eyebrow b{ color:var(--accent); }
+  .headline h2{
+    margin:0; font-size:clamp(30px, 4.6vw, 52px); line-height:1.12; font-weight:800; letter-spacing:-1.4px;
+  }
+  .headline h2 em{ font-style:normal; color:var(--text-3); }
+  .headline .sub{ margin:12px 0 0; font-size:15px; line-height:1.75; color:var(--text-2); letter-spacing:.2px; max-width:600px; }
+
+  /* ---------- 双栏跑马灯 ---------- */
+  .reel{
+    position:absolute; inset:0; z-index:5; overflow:hidden;
+    display:grid; grid-template-columns:1fr 1fr;
+  }
+  .col{ position:relative; overflow:hidden; }
+  /* 列边缘淡出遮罩 */
+  .col::after{
+    content:""; position:absolute; inset:0; z-index:4; pointer-events:none;
+  }
+  .col-a::after{
+    background:linear-gradient(180deg,
+      transparent 0%,
+      transparent 34%,
+      var(--page-bg) 100%);
+  }
+  .col-b::after{
+    background:linear-gradient(0deg,
+      transparent 0%,
+      transparent 34%,
+      var(--page-bg) 100%);
+  }
+  .col::before{
+    content:""; position:absolute; left:0; right:0; top:0; bottom:0; z-index:3; pointer-events:none;
+  }
+  .col-a::before{ background:linear-gradient(180deg, var(--page-bg), transparent 16%); }
+  .col-b::before{ background:linear-gradient(0deg, var(--page-bg), transparent 16%); }
+
+  .track{ display:flex; flex-direction:column; width:100%; will-change:transform; }
+  .track.paused{ animation-play-state:paused !important; }
+
+  /* 右上 → 左下 */
+  .col-a .track{ animation:scrollDown var(--dur,44s) linear infinite; }
+  @keyframes scrollDown{ from{ transform:translate3d(0,-50%,0);} to{ transform:translate3d(0,0,0);} }
+
+  /* 左下 → 右上 */
+  .col-b .track{ animation:scrollUp var(--dur,44s) linear infinite; }
+  @keyframes scrollUp{ from{ transform:translate3d(0,0,0);} to{ transform:translate3d(0,-50%,0);} }
+
+  /* ---------- 卡片 ---------- */
+  .card{
+    position:relative; margin:0 12px 20px; padding:16px;
+    border-radius:22px; background:var(--surface);
+    border:1px solid var(--stroke);
+    display:flex; align-items:center; gap:14px;
+    transition:border-color .3s, background .3s, transform .45s var(--ease);
+    cursor:default;
+  }
+  .card:hover{ border-color:var(--stroke-strong); background:var(--surface-hover); transform:translateY(-2px); }
+  .card .num{
+    position:absolute; top:13px; left:16px; z-index:2;
+    font-size:11px; font-weight:750; letter-spacing:1.2px; color:var(--text-3);
+    background:var(--shot-bg); border:1px solid var(--stroke);
+    padding:3px 9px; border-radius:999px; font-variant-numeric:tabular-nums;
+  }
+  .shot{
+    flex:0 0 auto; width:140px; border-radius:16px; overflow:hidden;
+    background:var(--shot-bg); border:1px solid var(--stroke);
+    box-shadow:0 16px 30px -22px rgba(0,0,0,.85);
+    position:relative;
+  }
+  html[data-theme="light"] .shot{ box-shadow:0 16px 30px -22px rgba(0,0,0,.35); }
+  .shot img{ display:block; width:100%; height:auto; }
+  .card .body{ flex:1; min-width:0; }
+  .card .body h4{
+    margin:0; font-size:17.5px; font-weight:700; letter-spacing:.1px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .card .body h4 .dot{
+    width:8px; height:8px; border-radius:50%; background:var(--accent); flex:0 0 auto;
+    box-shadow:0 0 0 3px var(--accent-soft);
+  }
+  .card .body p{ margin:9px 0 0; font-size:14.5px; line-height:1.75; color:var(--text-2); letter-spacing:.15px; }
+  .card .tags{ display:flex; flex-wrap:wrap; gap:6px; margin-top:11px; }
+  .card .tags i{
+    font-style:normal; font-size:10.5px; font-weight:650; letter-spacing:.3px;
+    padding:4px 8px; border-radius:5px;
+    background:var(--accent-soft); border:1px solid rgba(232,102,58,.28); color:var(--accent);
+  }
+  html[data-theme="light"] .card .tags i{ color:#c24a1f; }
+
+  /* ---------- 底部 HUD ---------- */
+  .hud{
+    position:absolute; left:50%; bottom:calc(22px + env(safe-area-inset-bottom)); transform:translateX(-50%);
+    z-index:30; display:flex; align-items:center; gap:8px;
+    padding:9px 12px; border-radius:999px;
+    background:var(--surface); border:1px solid var(--stroke);
+    backdrop-filter:blur(16px) saturate(160%); -webkit-backdrop-filter:blur(16px) saturate(160%);
+    box-shadow:0 18px 40px -20px rgba(0,0,0,.7);
+  }
+  .hud .led{ width:7px; height:7px; border-radius:50%; background:var(--accent); animation:pulse 2s ease-in-out infinite; }
+  @keyframes pulse{ 0%,100%{ opacity:1;} 50%{ opacity:.35;} }
+  .hud span{ font-size:11px; color:var(--text-2); letter-spacing:.4px; font-weight:600; }
+  .hud .pause-btn{
+    width:26px; height:26px; border-radius:8px; border:1px solid var(--stroke); background:var(--surface-hover);
+    display:grid; place-items:center; cursor:pointer; color:var(--text); padding:0;
+    transition:transform .3s var(--ease), border-color .25s;
+  }
+  .hud .pause-btn:hover{ border-color:var(--stroke-strong); }
+  .hud .pause-btn:active{ transform:scale(.9); }
+  .hud .pause-btn svg{ width:11px; height:11px; fill:currentColor; }
+
+  @media (max-width:680px){
+    .reel{ grid-template-columns:1fr; }
+    .col-b{ display:none; }
+    .headline h2{ font-size:32px; }
+    .shot{ width:112px; }
+  }
+  @media (prefers-reduced-motion:reduce){
+    .track{ animation-duration:calc(var(--dur,44s) * 3) !important; }
+  }
+</style>
+</head>
+<body data-page-node-id="yDcBH22EJXmWyDd4fGFMwI">
+<div class="stage" data-page-node-id="MHILxiAcX7C5RSAfpAoDPz">
+
+  <!-- 顶部栏 -->
+  <header class="topbar" data-page-node-id="96nmGWlLTRN1yf28Fa8WU2">
+    <div class="brand" data-page-node-id="WIja3woGub8we2HwJof8RU">
+      <img src="../app/src/main/res/drawable-xxhdpi/ic_logo_mark.png" alt="UniHub" data-page-node-id="31nZ6fA5tXDrDhS5x0W09q">
+    </div>
+    <div class="brand-title" data-page-node-id="wbvKYnWoh974fr9hxniyKj">
+      <h1 data-page-node-id="Up8nXv7IHDQ762gUzAYcmR">UniHub</h1>
+      <p data-page-node-id="zDZJvl72r7OlHaX08gpkq0">校联 · 一站式校园生活</p>
+    </div>
+    <button class="icon-btn" id="themeBtn" title="切换主题" aria-label="切换主题" data-page-node-id="KYNNBqogvYEhlcCEr6smwC">
+      <svg id="themeIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" data-page-node-id="XSu4z5QmQA7iK0d0Hd1liy">
+        <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8Z" data-page-node-id="Ah5F82xRFC6CvHS1ERyoQ0"/>
+      </svg>
+    </button>
+  </header>
+
+  <!-- 主标题 -->
+  <div class="headline" data-page-node-id="uGR6PljIiddR4aIoNzJ0cv">
+    <p class="eyebrow" data-page-node-id="ZRpGNUMfM97bImslmxTMKX">UniHub <b data-page-node-id="LadrDJlECyF2xkRBEO7Ejm">Showreel</b> · Android · Kotlin</p>
+    <h2 data-page-node-id="KglJGeDMHjmmZH80Z7oj7F">把校园生活<br data-page-node-id="j5pVqt6tojcZGDX0sSQSzW"><em data-page-node-id="Za1O4xKCe0y3n6329C75rr">收进一个 App</em></h2>
+    <p class="sub" data-page-node-id="BA3yc3rkFmmMlIRQ4POWCZ">课程表 · NFC 打卡 · 扫码直达 · 校园圈子 · 3D 实景校区 —— 双栏自动巡航，鼠标悬停即停。</p>
+  </div>
+
+  <!-- 双栏跑马灯 -->
+  <div class="reel" data-page-node-id="GYdIDXOxKhP8X9qtL7AANf">
+    <div class="col col-a" data-page-node-id="J1qhZBFr9MzTYG69QwYuPY"><div class="track" id="trackA" data-page-node-id="aOBwcez0wadmQCJuGkGzKq"></div></div>
+    <div class="col col-b" data-page-node-id="5w1LN5v4mmCcnzzdHSj8fQ"><div class="track" id="trackB" data-page-node-id="IIBMAZiSDGUZ8HLhXfpIiD"></div></div>
+  </div>
+
+  <!-- 底部 HUD -->
+  <div class="hud" data-page-node-id="rVF0aVCoWJ9vPRMnh8YWUE">
+    <span class="led" data-page-node-id="MGZ3CNYleT1h2gWHbSW5fb"></span>
+    <span id="hudText" data-page-node-id="6XuF7zFDqHjYcCCh7gwePv">自动巡航中</span>
+    <button class="pause-btn" id="pauseBtn" title="暂停 / 继续" data-page-node-id="iCyb48tvXSFJh3pDmiIcCt">
+      <svg id="pauseIcon" viewBox="0 0 24 24" data-page-node-id="wXLj9henjARsjLPddySLmZ"><rect x="6" y="5" width="4" height="14" rx="1" data-page-node-id="0R5SMdEuWqcQni5B2n5QqY"/><rect x="14" y="5" width="4" height="14" rx="1" data-page-node-id="WDxDLFBorl0gBDH6TvaXcK"/></svg>
+    </button>
+  </div>
+
+</div>
+
+<script>
+/* ============ 数据：双栏各 6 项，循环 2 份实现无缝滚动 ============ */
+const SHOTS = [
+  { src:'shots/20-home-26w49a.png',      num:'01', title:'首页 · 工具启动',   desc:'顶部 Today 标题固定，下方纸面随导航左右平移；NFC 与扫码两个面板各有独立动效。', tags:['3 个分段','纸面平移'] },
+  { src:'shots/19-timetable-26w49a.png', num:'02', title:'课表 · 周视图',     desc:'7 天 × 8–12 节，节次时间轴 08:00–22:50，今天列加粗，跨行课程块按 6 组色板配色。', tags:['6 组配色','跨行排布'] },
+  { src:'shots/23-campus-26w49a.png',    num:'03', title:'3D 实景校区',       desc:'WebView 承载 three.js 场景，GLB 内联 assets，1.3 MB 完全离线；拖动旋转、双指缩放。', tags:['three.js','离线'] },
+  { src:'shots/21-circles-26w49a.png',   num:'04', title:'校园圈子 · 动态流', desc:'动态卡带标签、相对时间、正文与点赞评论计数，整页是纯展示层，接后端换数据源即可。', tags:['卡片流','相对时间'] },
+  { src:'shots/22-me-26w49a.png',        num:'05', title:'我 · 订阅卡',       desc:'近黑底配金色等高线的整片图，等高线由 Python 沿等值线按像素等宽描出。', tags:['49 RMB','脚本生成'] },
+  { src:'shots/00-splash.png',           num:'06', title:'开屏 · 登录',       desc:'深灰底白盘呼吸一次后铺满整屏，四角浮起墨色晕染；校园邮箱 + 6 位验证码登录。', tags:['SecureRandom','调试直通'] }
+];
+
+/* 副栏顺序打乱一点，视觉上两栏不齐头 */
+const SHOTS_B = [SHOTS[2], SHOTS[5], SHOTS[0], SHOTS[3], SHOTS[1], SHOTS[4]];
+
+function cardHTML(s){
+  return `
+    <article class="card">
+      <span class="num">${s.num}</span>
+      <div class="shot"><img src="${s.src}" alt="${s.title}" loading="lazy"></div>
+      <div class="body">
+        <h4><span class="dot"></span>${s.title}</h4>
+        <p>${s.desc}</p>
+        <div class="tags">${s.tags.map(t=>`<i>${t}</i>`).join('')}</div>
+      </div>
+    </article>`;
+}
+
+function fill(colId, arr){
+  const host = document.getElementById(colId);
+  // 两份内容 = 50% 位移无缝循环
+  host.innerHTML = arr.map(cardHTML).join('') + arr.map(cardHTML).join('');
+}
+
+fill('trackA', SHOTS);
+fill('trackB', SHOTS_B);
+
+/* ============ 主题 ============ */
+const SUN = '<path d="M12 4V2M12 22v-2M4 12H2M22 12h-2M5.6 5.6 4.2 4.2M19.8 19.8l-1.4-1.4M18.4 5.6l1.4-1.4M4.2 19.8l1.4 1.4"/><circle cx="12" cy="12" r="4"/>';
+const MOON = '<path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8Z"/>';
+const themeIcon = document.getElementById('themeIcon');
+function setTheme(mode){
+  document.documentElement.dataset.theme = mode;
+  themeIcon.innerHTML = mode === 'dark' ? MOON : SUN;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if(meta) meta.setAttribute('content', mode === 'dark' ? '#0b0b0c' : '#ffffff');
+  try{ localStorage.setItem('unihub-showreel-theme', mode); }catch(e){}
+}
+document.getElementById('themeBtn').addEventListener('click', () => {
+  setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+});
+try{ const s = localStorage.getItem('unihub-showreel-theme'); if(s) setTheme(s); }catch(e){}
+
+/* ============ 暂停 / 继续 ============ */
+const PAUSE_ICON = '<rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/>';
+const PLAY_ICON  = '<path d="M8 5.2v13.6L18 12z"/>';
+const pauseIcon = document.getElementById('pauseIcon');
+const hudText = document.getElementById('hudText');
+const tracks = [document.getElementById('trackA'), document.getElementById('trackB')];
+let paused = false;
+
+function setPaused(p){
+  paused = p;
+  tracks.forEach(t => t.classList.toggle('paused', p));
+  pauseIcon.innerHTML = p ? PLAY_ICON : PAUSE_ICON;
+  hudText.textContent = p ? '已暂停 · 悬停或点击继续' : '自动巡航中';
+}
+document.getElementById('pauseBtn').addEventListener('click', () => setPaused(!paused));
+
+/* hover 任一栏暂停（仅在用户主动时，不覆盖手动暂停） */
+tracks.forEach(t => {
+  t.addEventListener('mouseenter', () => { if(!paused) t.classList.add('paused'); });
+  t.addEventListener('mouseleave', () => { if(!paused) t.classList.remove('paused'); });
+});
+</script>
+</body>
+</html>

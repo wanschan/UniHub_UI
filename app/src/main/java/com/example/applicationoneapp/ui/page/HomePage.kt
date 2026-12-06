@@ -4,17 +4,21 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import com.example.applicationoneapp.common.Pal
 import com.example.applicationoneapp.common.ThemePrefs
+import com.example.applicationoneapp.data.HomeGroups
+import com.example.applicationoneapp.ui.widget.CameraPreview
 import com.example.applicationoneapp.ui.widget.PageShell
 import com.example.applicationoneapp.ui.widget.buildTodayHead
 import com.example.applicationoneapp.ui.widget.pressFeedback
@@ -26,18 +30,26 @@ import com.example.applicationoneapp.common.Ui.dpF
 import com.example.applicationoneapp.common.Ui
 import com.example.applicationoneapp.R
 
-/** 首页：快捷启动 / NFC 前往 / 扫码前往 */
+/** 首页：工具启动（常用分组）+ NFC 前往 + 扫码前往 */
 @SuppressLint("ViewConstructor")
 class HomePage(
     context: Context,
     private val toast: (String) -> Unit,
-    private val onOpenTimetable: () -> Unit,
+    private val onOpenMap: () -> Unit,
     private val onGetPlugins: () -> Unit,
     private val onMenu: () -> Unit,
+    private val onOpenItem: (String) -> Unit,
+    private val onRequestCamera: () -> Unit = {},
 ) : PageShell(context) {
 
     private val segItems = mutableListOf<TextView>()
     private val panels = mutableListOf<View>()
+    /** 工具启动面板里的「分组区」容器，增删常用后重绘 */
+    private lateinit var toolsGroupsBox: LinearLayout
+
+    private var panelIndex = 0
+    private lateinit var scanPreview: CameraPreview
+    private lateinit var scanHint: TextView
 
     init {
         addHead(buildTodayHead(context, "Today", "June 22，2026"))
@@ -69,7 +81,7 @@ class HomePage(
         }
         seg.addView(menu, LinearLayout.LayoutParams(WC, WC))
 
-        listOf("快捷启动", "NFC前往", "扫码前往").forEachIndexed { index, label ->
+        listOf("工具启动", "NFC前往", "扫码前往").forEachIndexed { index, label ->
             val tv = TextView(ctx).apply {
                 text = label
                 textSize = 16f
@@ -82,10 +94,10 @@ class HomePage(
             segItems.add(tv)
         }
 
-        // ---- 面板
+        // ---- 面板：CAMPUS / 插件入口只在「工具启动」里出现
         val panelsBox = FrameLayout(ctx)
         root.addView(panelsBox, LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(18f) })
-        panels.add(buildQuickPanel())
+        panels.add(buildToolsPanel())
         panels.add(buildNfcPanel())
         panels.add(buildScanPanel())
         panels.forEachIndexed { i, v ->
@@ -95,7 +107,240 @@ class HomePage(
         switchPanel(0)
     }
 
+    /** 底部通栏入口：左图标 + 标题副标题 + 右箭头 */
+    private fun buildPluginsEntry(): View {
+        val ctx = context
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.sdpI(13f), ctx.sdpI(13f), ctx.sdpI(14f), ctx.sdpI(13f))
+            background = if (dark) {
+                Ui.rounded(ctx, Ui.color(ctx, R.color.card), 16f, 1f, Ui.color(ctx, R.color.hairline_2))
+            } else {
+                Ui.rounded(ctx, Color.WHITE, 16f)
+            }
+            elevation = if (dark) 0f else Ui.dpF(ctx, 2.5f)
+            isClickable = true
+            setOnClickListener { onGetPlugins() }
+            pressFeedback(0.985f)
+        }
+
+        row.addView(TextView(ctx).apply {
+            text = "＋"
+            textSize = 19f
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(Ui.color(ctx, R.color.tint_clay_fg))
+            background = Ui.rounded(ctx, Ui.color(ctx, R.color.tint_clay_bg), 10f)
+        }, LinearLayout.LayoutParams(ctx.sdpI(36f), ctx.sdpI(36f)))
+
+        row.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(ctx.sdpI(10f), 0, 0, 0)
+            addView(TextView(ctx).apply {
+                text = "获取插件"
+                textSize = 15f
+                setTextColor(Pal.ink(ctx))
+            })
+            addView(TextView(ctx).apply {
+                text = "插件库 · 社区扩展"
+                mono(10f)
+                setTextColor(Ui.color(ctx, R.color.ink_4))
+                setPadding(0, ctx.sdpI(3f), 0, 0)
+            })
+        }, LinearLayout.LayoutParams(0, WC, 1f))
+
+        row.addView(TextView(ctx).apply {
+            text = "→"
+            textSize = 15f
+            gravity = Gravity.CENTER
+            setTextColor(Ui.color(ctx, R.color.ink_4))
+        })
+        return row
+    }
+
+    // ------------------------------------------------------------- 工具启动：常用分组
+
+    private fun buildToolsPanel(): View {
+        val ctx = context
+        val panel = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+
+        toolsGroupsBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        panel.addView(toolsGroupsBox, LinearLayout.LayoutParams(MP, WC))
+
+        panel.addView(buildPluginsEntry(), LinearLayout.LayoutParams(MP, WC).apply {
+            topMargin = ctx.sdpI(12f)
+        })
+
+        renderGroups()
+        return panel
+    }
+
+    /** 外部通知刷新：编辑组弹层增删后，由 MainActivity 调用来重绘分组区 */
+    fun refreshGroups() {
+        if (::toolsGroupsBox.isInitialized) renderGroups()
+    }
+
+    /** 按 HomeGroups 配置重绘「常用」与其余组 */
+    private fun renderGroups() {
+        val ctx = context
+        toolsGroupsBox.removeAllViews()
+
+        // 常用组：标题 + 编辑 + 功能网格
+        toolsGroupsBox.addView(groupHeader("常用", true))
+        toolsGroupsBox.addView(itemsGrid(HomeGroups.favorites(ctx)))
+
+        // 其余组（用户自定义 / 内置「校园服务」）
+        HomeGroups.groups(ctx).forEach { group ->
+            if (group.items.isEmpty()) return@forEach
+            toolsGroupsBox.addView(
+                groupHeader(group.title, false),
+                LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(24f) },
+            )
+            toolsGroupsBox.addView(itemsGrid(group.items))
+        }
+    }
+
+    /** 组标题行：左标题 + 可选右侧「编辑」小按钮 */
+    private fun groupHeader(title: String, editable: Boolean): View {
+        val ctx = context
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, ctx.sdpI(10f))
+        }
+        row.addView(TextView(ctx).apply {
+            text = title
+            textSize = 17f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Pal.ink(ctx))
+        }, LinearLayout.LayoutParams(0, WC, 1f))
+        if (editable) {
+            row.addView(TextView(ctx).apply {
+                text = "编辑"
+                textSize = 12f
+                setTextColor(Ui.color(ctx, R.color.ink_4))
+                setPadding(ctx.sdpI(10f), ctx.sdpI(4f), 0, ctx.sdpI(4f))
+                isClickable = true
+                setOnClickListener { editFavorites() }
+                pressFeedback(0.94f)
+            })
+        }
+        return row
+    }
+
+    /** 功能网格：2 列 */
+    private fun itemsGrid(items: List<String>): View {
+        val ctx = context
+        val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        items.chunked(2).forEachIndexed { rowIndex, pair ->
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            box.addView(row, LinearLayout.LayoutParams(MP, WC).apply {
+                if (rowIndex > 0) topMargin = ctx.sdpI(10f)
+            })
+            pair.forEachIndexed { i, id ->
+                row.addView(
+                    itemCard(id),
+                    LinearLayout.LayoutParams(0, WC, 1f).apply {
+                        if (i == 0) rightMargin = ctx.sdpI(6f) else leftMargin = ctx.sdpI(6f)
+                    },
+                )
+            }
+        }
+        return box
+    }
+
+    /** 单个功能卡片：图标 + 标题 */
+    private fun itemCard(id: String): View {
+        val ctx = context
+        val card = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.sdpI(12f), ctx.sdpI(12f), ctx.sdpI(12f), ctx.sdpI(12f))
+            background = if (dark) {
+                Ui.rounded(ctx, Ui.color(ctx, R.color.card), 16f, 1f, Ui.color(ctx, R.color.hairline_2))
+            } else {
+                Ui.rounded(ctx, Color.WHITE, 16f)
+            }
+            elevation = if (dark) 0f else Ui.dpF(ctx, 2.5f)
+            isClickable = true
+            setOnClickListener { onOpenItem(id) }
+            pressFeedback(0.965f)
+        }
+        val tint = tintOf(id)
+        val iconBox = FrameLayout(ctx).apply {
+            background = Ui.rounded(ctx, Ui.color(ctx, tint.first), 9f)
+        }
+        iconBox.addView(ImageView(ctx).apply {
+            setImageResource(iconOf(id))
+            setColorFilter(Ui.color(ctx, tint.second), android.graphics.PorterDuff.Mode.SRC_IN)
+        }, FrameLayout.LayoutParams(WC, WC).apply { gravity = Gravity.CENTER })
+        card.addView(iconBox, LinearLayout.LayoutParams(ctx.sdpI(38f), ctx.sdpI(38f)))
+        card.addView(TextView(ctx).apply {
+            text = HomeGroups.title(id)
+            textSize = 16f
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setTextColor(Pal.ink(ctx))
+            setPadding(ctx.sdpI(10f), 0, 0, 0)
+        }, LinearLayout.LayoutParams(WC, WC))
+        return card
+    }
+
+    private fun iconOf(id: String): Int = when (id) {
+        HomeGroups.ITEM_LOCK -> R.drawable.ic_tool_lock
+        HomeGroups.ITEM_VPN -> R.drawable.ic_tool_shield
+        HomeGroups.ITEM_MATERIALS -> R.drawable.ic_service_material
+        HomeGroups.ITEM_PACKAGE -> R.drawable.ic_tool_package
+        HomeGroups.ITEM_MAP -> R.drawable.ic_tool_map
+        HomeGroups.ITEM_GEO -> R.drawable.ic_tool_geo
+        HomeGroups.ITEM_GRADES -> R.drawable.ic_service_grades
+        HomeGroups.ITEM_CALENDAR -> R.drawable.ic_service_calendar
+        HomeGroups.ITEM_ROOMS -> R.drawable.ic_service_room
+        HomeGroups.ITEM_BROWSER -> R.drawable.ic_course
+        else -> R.drawable.ic_tool_map
+    }
+
+    /** 图标配色（背景色资源, 前景色资源） */
+    private fun tintOf(id: String): Pair<Int, Int> = when (id) {
+        HomeGroups.ITEM_LOCK -> R.color.tint_purple_bg to R.color.tint_purple_fg
+        HomeGroups.ITEM_VPN -> R.color.tint_clay_bg to R.color.tint_clay_fg
+        HomeGroups.ITEM_MATERIALS -> R.color.tint_purple_bg to R.color.tint_purple_fg
+        HomeGroups.ITEM_PACKAGE -> R.color.tint_sand_bg to R.color.tint_sand_fg
+        HomeGroups.ITEM_MAP -> R.color.tint_blue_bg to R.color.tint_blue_fg
+        HomeGroups.ITEM_GEO -> R.color.tint_sage_bg to R.color.tint_sage_fg
+        HomeGroups.ITEM_GRADES -> R.color.tint_blue_bg to R.color.tint_blue_fg
+        HomeGroups.ITEM_CALENDAR -> R.color.tint_sage_bg to R.color.tint_sage_fg
+        HomeGroups.ITEM_ROOMS -> R.color.tint_sand_bg to R.color.tint_sand_fg
+        HomeGroups.ITEM_BROWSER -> R.color.tint_blue_bg to R.color.tint_blue_fg
+        else -> R.color.tint_blue_bg to R.color.tint_blue_fg
+    }
+
+    /** 编辑常用：多选对话框，勾选要显示在常用里的功能 */
+    private fun editFavorites() {
+        val ctx = context
+        val catalog = HomeGroups.CATALOG
+        val current = HomeGroups.favorites(ctx)
+        val checked = BooleanArray(catalog.size) { catalog[it] in current }
+        val labels = catalog.map { HomeGroups.title(it) }.toTypedArray()
+
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("编辑常用")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setNegativeButton("取消", null)
+            .setPositiveButton("完成") { _, _ ->
+                val picked = catalog.filterIndexed { i, _ -> checked[i] }
+                HomeGroups.saveFavorites(ctx, picked)
+                renderGroups()
+                toast(if (picked.isEmpty()) "常用已清空" else "已更新常用")
+            }
+            .show()
+    }
+
     private fun switchPanel(index: Int) {
+        panelIndex = index
         segItems.forEachIndexed { i, tv ->
             val on = i == index
             tv.setTextColor(if (on) Pal.ink(context) else Ui.color(context, R.color.ink_4))
@@ -111,6 +356,11 @@ class HomePage(
                 v.animate().alpha(1f).translationY(0f).setDuration(320)
                     .setInterpolator(android.view.animation.PathInterpolator(0.22f, 0.9f, 0.28f, 1f)).start()
             }
+        }
+        if (index == 2) {
+            scanPreview.activate()
+        } else {
+            scanPreview.deactivate()
         }
     }
 
@@ -136,82 +386,6 @@ class HomePage(
             override fun setAlpha(alpha: Int) {}
             override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
         }
-    }
-
-    // ------------------------------------------------------------- 快捷启动
-
-    private fun buildQuickPanel(): View {
-        val ctx = context
-        val panel = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        panel.addView(row, LinearLayout.LayoutParams(MP, WC))
-
-        val courseIcon = GradientDrawable(
-            GradientDrawable.Orientation.TL_BR,
-            intArrayOf(0xFFF0453B.toInt(), 0xFFC81D18.toInt()),
-        ).apply { cornerRadius = Ui.dpF(ctx, 9f) }
-
-        row.addView(
-            pluginCard("课程", R.drawable.ic_course, courseIcon) { onOpenTimetable() },
-            LinearLayout.LayoutParams(0, WC, 1f).apply { rightMargin = ctx.sdpI(7f) },
-        )
-        row.addView(
-            pluginCard("饮水", R.drawable.ic_water, Ui.rounded(ctx, Color.WHITE, 9f)) {
-                toast("已打开饮水服务 · 本次消费 -0.21 元")
-            },
-            LinearLayout.LayoutParams(0, WC, 1f).apply { leftMargin = ctx.sdpI(7f) },
-        )
-
-        val add = TextView(ctx).apply {
-            text = "获取插件>"
-            textSize = 16f
-            setTextColor(Ui.color(ctx, R.color.ink_4))
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.sdpI(17f), 0, 0, 0)
-            background = Ui.rounded(ctx, if (dark) Ui.color(ctx, R.color.card_2) else Ui.color(ctx, R.color.card), 16f)
-            setOnClickListener { onGetPlugins() }
-            pressFeedback(0.97f)
-        }
-        // 原型里「获取插件」是网格第二行的一个格子（半宽），不是整条
-        val row2 = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
-        panel.addView(row2, LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(14f) })
-        row2.addView(add, LinearLayout.LayoutParams(0, ctx.sdpI(60f), 1f).apply { rightMargin = ctx.sdpI(7f) })
-        row2.addView(View(ctx), LinearLayout.LayoutParams(0, ctx.sdpI(60f), 1f))
-        return panel
-    }
-
-    private fun pluginCard(
-        title: String,
-        iconRes: Int,
-        iconBg: android.graphics.drawable.Drawable,
-        onClick: () -> Unit,
-    ): View {
-        val ctx = context
-        val card = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.sdpI(12f), ctx.sdpI(11f), ctx.sdpI(12f), ctx.sdpI(11f))
-            background = if (dark) {
-                Ui.rounded(ctx, Ui.color(ctx, R.color.card), 16f, 1f, Ui.color(ctx, R.color.hairline_2))
-            } else {
-                Ui.rounded(ctx, Color.WHITE, 16f)
-            }
-            elevation = if (dark) 0f else Ui.dpF(ctx, 2.5f)
-            isClickable = true
-            setOnClickListener { onClick() }
-            pressFeedback(0.965f)
-        }
-        val iconBox = FrameLayout(ctx).apply { background = iconBg }
-        iconBox.addView(ImageView(ctx).apply { setImageResource(iconRes) },
-            FrameLayout.LayoutParams(WC, WC).apply { gravity = Gravity.CENTER })
-        card.addView(iconBox, LinearLayout.LayoutParams(ctx.sdpI(38f), ctx.sdpI(38f)))
-        card.addView(TextView(ctx).apply {
-            text = title
-            textSize = 17f
-            setTextColor(Pal.ink(ctx))
-            setPadding(ctx.sdpI(11f), 0, 0, 0)
-        }, LinearLayout.LayoutParams(WC, WC))
-        return card
     }
 
     // ------------------------------------------------------------- NFC
@@ -263,10 +437,41 @@ class HomePage(
         val ctx = context
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
 
-        val scan = FrameLayout(ctx).apply { background = Ui.rounded(ctx, Pal.card(ctx), 18f) }
-        box.addView(scan, LinearLayout.LayoutParams(MP, ctx.sdpI(210f)))
-        val size = ctx.sdpI(150f)
+        // 取景区域放大到接近方形，整块是摄像头实时画面
+        val scan = FrameLayout(ctx).apply {
+            background = Ui.rounded(ctx, Ui.color(ctx, R.color.card_2), 20f)
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, ctx.sdp(20f))
+                }
+            }
+        }
+        box.addView(scan, LinearLayout.LayoutParams(MP, ctx.sdpI(300f)))
+
+        scanPreview = CameraPreview(ctx)
+        scan.addView(scanPreview, FrameLayout.LayoutParams(MP, MP))
+        scanPreview.onNeedPermission = { onRequestCamera() }
+        scanPreview.onPreviewReady = { scanHint.visibility = View.GONE }
+
+        val size = ctx.sdpI(206f)
         scan.addView(ScanBracket(ctx), FrameLayout.LayoutParams(size, size).apply { gravity = Gravity.CENTER })
+
+        scanHint = TextView(ctx).apply {
+            text = "点此开启相机"
+            textSize = 13f
+            setTextColor(Color.WHITE)
+            background = Ui.rounded(ctx, 0x99000000.toInt(), 999f)
+            setPadding(ctx.sdpI(14f), ctx.sdpI(8f), ctx.sdpI(14f), ctx.sdpI(8f))
+            gravity = Gravity.CENTER
+            isClickable = true
+            setOnClickListener { onRequestCamera() }
+            pressFeedback(0.94f)
+        }
+        scan.addView(scanHint, FrameLayout.LayoutParams(WC, WC).apply {
+            gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            bottomMargin = ctx.sdpI(18f)
+        })
 
         box.addView(TextView(ctx).apply {
             text = "对准场景二维码，自动打开对应服务"
@@ -274,16 +479,34 @@ class HomePage(
             setTextColor(Ui.color(ctx, R.color.ink_3))
             gravity = Gravity.CENTER
             setPadding(0, ctx.sdpI(14f), 0, 0)
-        })
-
-        val rows = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        box.addView(rows, LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(12f) })
-        listOf("教学楼 A 座 · 空教室查询" to "2 分钟前", "第三食堂 · 套餐下单" to "今天 12:04")
-            .forEachIndexed { i, (name, value) ->
-                if (i > 0) rows.addView(divider())
-                rows.addView(infoRow(name, value))
-            }
+        }, LinearLayout.LayoutParams(MP, WC))
         return box
+    }
+
+    /** 相机权限结果由 MainActivity 转发过来 */
+    fun onCameraPermissionResult(granted: Boolean) {
+        if (!granted) {
+            scanHint.text = "相机权限未开启 · 点此重试"
+            scanHint.visibility = View.VISIBLE
+            toast("需要相机权限才能取景")
+            return
+        }
+        scanHint.visibility = View.GONE
+        scanPreview.onPermissionResult(true)
+    }
+
+    /** Activity 回到前台：若正停在扫码面板就恢复取景 */
+    fun onHostResume() {
+        if (panelIndex == 2) scanPreview.activate()
+    }
+
+    /** Activity 退到后台：立刻释放相机 */
+    fun onHostPause() {
+        scanPreview.deactivate()
+    }
+
+    fun onHostDestroy() {
+        scanPreview.release()
     }
 
     private fun divider(): View = View(context).apply {
@@ -310,17 +533,20 @@ class HomePage(
         }
     }
 
-    /** 扫码取景框：四角 L 形 + 上下往复的扫描线 */
+    /** 扫码取景框：四角 L 形 + 上下往复的扫描线（画在摄像头画面之上） */
     private class ScanBracket(context: Context) : View(context) {
 
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeCap = Paint.Cap.ROUND
-            strokeWidth = Ui.dpF(context, 2.5f)
+            strokeWidth = Ui.dpF(context, 3f)
+            color = Color.WHITE
+            setShadowLayer(Ui.dpF(context, 3f), 0f, 0f, 0x66000000.toInt())
         }
         private val line = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             strokeCap = Paint.Cap.ROUND
             strokeWidth = Ui.dpF(context, 2f)
+            color = Ui.color(context, R.color.accent)
         }
         private var phase = 0f
 
@@ -334,6 +560,7 @@ class HomePage(
 
         init {
             setWillNotDraw(false)
+            setLayerType(LAYER_TYPE_SOFTWARE, null)
             animator.start()
         }
 
@@ -343,8 +570,6 @@ class HomePage(
         }
 
         override fun onDraw(canvas: Canvas) {
-            stroke.color = Ui.color(context, R.color.ink)
-            line.color = Ui.color(context, R.color.ink)
             val len = width * 0.17f
             val p = stroke.strokeWidth / 2f
             val w = width.toFloat()
@@ -359,11 +584,12 @@ class HomePage(
             canvas.drawLine(w - p, h - p, w - p - len, h - p, stroke)
 
             val y = h * (0.14f + 0.70f * phase)
-            line.alpha = 220
+            line.alpha = 230
             canvas.drawLine(w * 0.10f, y, w * 0.90f, y, line)
-            line.alpha = 70
+            line.alpha = 80
             val gap = Ui.dpF(context, 4f)
             canvas.drawLine(w * 0.10f, y - gap, w * 0.90f, y - gap, line)
+            line.alpha = 255
         }
     }
 }

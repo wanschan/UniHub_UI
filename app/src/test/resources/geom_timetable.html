@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>回归用例：课程文字在绝对定位覆盖层里</title>
+<style>
+  body { margin: 0; position: relative; font: 12px/1.3 sans-serif; }
+  /* 表格自己只有骨架，td 里一个字都没有 —— 文字全在后面的 .layer 里 */
+  table { border-collapse: collapse; table-layout: fixed; width: 900px; }
+  td, th { width: 100px; height: 40px; border: 1px solid #bbb; padding: 0; }
+  .layer { position: absolute; left: 0; top: 0; }
+  .course {
+    position: absolute; width: 96px; height: 76px; overflow: hidden;
+    font-size: 11px; line-height: 1.25; color: #222;
+  }
+</style>
+</head>
+<body>
+<!--
+  复刻正方那种「表格只画线、课程用绝对定位 div 贴上去」的排版：
+  - td.innerHTML / td.textContent 全是空 → 任何逐格取文本的方式都读不到；
+  - table.textContent 也是空，但页面看得见字（文字在 table 之外的 div 里）。
+  EXTRACT_JS 的 geomGrid() 靠坐标把 div 里的字归到行列。
+-->
+<table id="kbgrid_table_0">
+  <tr><td colspan="9">2026-2027学年第1学期 李郎迅的课表</td></tr>
+  <tr>
+    <th>时间段</th><th>节次</th>
+    <th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th><th>星期六</th><th>星期日</th>
+  </tr>
+  <tr><td rowspan="2">01<br/>02</td><td>1</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>2</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td rowspan="2">03<br/>04</td><td>3</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>4</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td rowspan="2">05<br/>06</td><td>5</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>6</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td rowspan="2">07<br/>08</td><td>7</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>8</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td rowspan="2">09<br/>10</td><td>9</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>10</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td rowspan="2">11<br/>12</td><td>11</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td>12</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+</table>
+
+<div class="layer">
+  <div class="course" style="left:202px; top:82px">移动互联网技术<br/>1-16周<br/>第一实验楼机房C104</div>
+  <div class="course" style="left:202px; top:322px">大学英语<br/>1-16周<br/>文科楼A203</div>
+  <div class="course" style="left:302px; top:162px">大学英语<br/>1-16周<br/>文科楼A203</div>
+  <div class="course" style="left:402px; top:82px">高等数学<br/>1-16周<br/>教三楼201</div>
+  <div class="course" style="left:502px; top:242px">单片机与嵌入式系统<br/>1-15周(单)<br/>第二实验楼 仿真实验室-108</div>
+  <div class="course" style="left:602px; top:322px">习近平新时代中国特色社会主义思想概论<br/>1-16周<br/>文科楼A203</div>
+  <div class="course" style="left:702px; top:402px">大学英语<br/>1-16周<br/>文科楼A203</div>
+</div>
+</body>
+</html>

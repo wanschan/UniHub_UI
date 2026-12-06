@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>教务管理系统 · 我的课表</title>
+<style>
+  :root{--bg:#fff;--ink:#1b1d21;--ink2:#5b6068;--line:#d9dce1;--head:#eef1f5;--hi:#fff7e0}
+  body.dark{--bg:#12141a;--ink:#e8eaee;--ink2:#9aa0aa;--line:#2c313a;--head:#1b1f27;--hi:#2a2416}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,"Noto Sans SC","PingFang SC",system-ui,sans-serif;font-size:12px}
+  .top{background:var(--head);padding:12px 14px;border-bottom:1px solid var(--line)}
+  .top .sys{font:600 10px ui-monospace,Menlo,monospace;letter-spacing:.14em;color:var(--ink2)}
+  .top h1{font-size:16px;margin:6px 0 0}
+  .top .meta{font-size:11px;color:var(--ink2);margin-top:4px}
+  .wrap{padding:10px 8px 28px;overflow-x:auto}
+  table{border-collapse:collapse;width:100%;min-width:660px}
+  th,td{border:1px solid var(--line);padding:5px 4px;text-align:center;vertical-align:middle;
+    font-size:10.5px;line-height:1.35}
+  th{background:var(--head);font-weight:600}
+  td.t{color:var(--ink2);font-family:ui-monospace,Menlo,monospace;font-size:9.5px;white-space:nowrap}
+  td.c{background:var(--hi);text-align:left;padding:6px}
+  .cn{font-weight:600;font-size:11px;display:block;margin-bottom:2px}
+  .ct{color:var(--ink2);display:block;font-size:9.5px}
+  .cp{display:block;font-size:9.5px;color:var(--ink2)}
+  .cw{display:block;font-size:9px;color:var(--ink2);opacity:.75;margin-top:2px}
+  .note{margin:14px;padding:10px 12px;border:1px dashed var(--line);border-radius:10px;
+    font-size:11px;line-height:1.7;color:var(--ink2)}
+</style>
+</head>
+<body>
+  <div class="top">
+    <div class="sys">JWGL · SAMPLE PAGE</div>
+    <h1>我的课表（2026-2027 学年第一学期）</h1>
+    <div class="meta">学号 2023110101 · 计算机科学与技术 · 第 12 周</div>
+  </div>
+
+  <div class="wrap">
+    <table id="kb">
+      <tr>
+        <th style="width:78px">节次</th>
+        <th>周一</th><th>周二</th><th>周三</th><th>周四</th><th>周五</th><th>周六</th><th>周日</th>
+      </tr>
+      <tr>
+        <td class="t">第1节<br/>08:00-08:50</td>
+        <td class="c" rowspan="2"><span class="cn">创新创业教育</span><span class="ct">李静</span><span class="cp">本部思源楼-335</span><span class="cw">1-16周</span></td>
+        <td></td>
+        <td class="c" rowspan="2"><span class="cn">综合英语IV</span><span class="ct">王梅</span><span class="cp">本部思源楼-236</span><span class="cw">1-16周</span></td>
+        <td class="c" rowspan="2"><span class="cn">网络安全技术与实践</span><span class="ct">赵鹏</span><span class="cp">本部第二实验楼 仿真实验室</span><span class="cw">1-8周</span></td>
+        <td></td><td></td><td></td>
+      </tr>
+      <tr>
+        <td class="t">第2节<br/>09:00-09:50</td>
+        <td></td><td></td><td></td><td></td>
+      </tr>
+      <tr>
+        <td class="t">第3节<br/>10:10-11:00</td>
+        <td class="c" rowspan="2"><span class="cn">Web程序设计(C)</span><span class="ct">张伟</span><span class="cp">本部计算机基础实验室-3(5)</span><span class="cw">1-16周</span></td>
+        <td></td>
+        <td class="c" rowspan="2"><span class="cn">计算机组成原理</span><span class="ct">刘洋</span><span class="cp">本部第二实验楼-402</span><span class="cw">1-16周</span></td>
+        <td></td><td></td><td></td><td></td>
+      </tr>
+      <tr>
+        <td class="t">第4节<br/>11:10-12:00</td>
+        <td></td><td></td><td></td><td></td>
+      </tr>
+      <tr>
+        <td class="t">第5节<br/>14:00-14:50</td>
+        <td></td>
+        <td class="c" rowspan="2"><span class="cn">计算机组成原理</span><span class="ct">刘洋</span><span class="cp">本部第二实验楼-402</span><span class="cw">1-16周</span></td>
+        <td class="c" rowspan="2"><span class="cn">毛泽东思想和中国特色社会主义理论体系概论</span><span class="ct">陈刚</span><span class="cp">本部</span><span class="cw">1-16周</span></td>
+        <td class="c" rowspan="2"><span class="cn">Web程序设计(C)</span><span class="ct">张伟</span><span class="cp">本部计算机基础实验室-3(5)</span><span class="cw">1-16周</span></td>
+        <td></td><td></td><td></td>
+      </tr>
+      <tr>
+        <td class="t">第6节<br/>15:00-15:50</td>
+        <td></td><td></td><td></td><td></td>
+      </tr>
+      <tr>
+        <td class="t">第7节<br/>16:10-17:00</td>
+        <td></td>
+        <td class="c" rowspan="2"><span class="cn">概率论与数理统计</span><span class="ct">孙丽</span><span class="cp">本部理学院-201</span><span class="cw">1-16周</span></td>
+        <td></td>
+        <td class="c" rowspan="2"><span class="cn">大学体育（网球）</span><span class="ct">马强</span><span class="cp">东区网球场</span><span class="cw">1-16周</span></td>
+        <td></td><td></td><td></td>
+      </tr>
+      <tr>
+        <td class="t">第8节<br/>17:10-18:00</td>
+        <td></td><td></td><td></td><td></td>
+      </tr>
+    </table>
+  </div>
+
+  <div class="note">
+    这是本地示例页，用于验证「导入课表」链路，不涉及任何真实账号。<br/>
+    真实教务系统里请登录后进入课表查询页，再点 App 底部的「导入当前页课表」。
+  </div>
+</body>
+<script>
+  if (location.search.indexOf('dark=1') >= 0) document.body.classList.add('dark');
+</script>
+</html>

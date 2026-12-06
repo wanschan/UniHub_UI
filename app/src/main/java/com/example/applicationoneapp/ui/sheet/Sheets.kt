@@ -5,13 +5,16 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
+import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.AppCompatTextView
 import com.example.applicationoneapp.common.Pal
+import com.example.applicationoneapp.common.StartPrefs
 import com.example.applicationoneapp.common.ThemePrefs
+import com.example.applicationoneapp.data.HomeGroups
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
 import com.example.applicationoneapp.ui.widget.titleText
@@ -29,6 +32,7 @@ class Sheets(
     private val toast: (String) -> Unit,
     private val dismiss: () -> Unit,
     private val onOpenMap: (() -> Unit)? = null,
+    private val onGroupsChanged: (() -> Unit)? = null,
 ) {
 
     private val ctx: Context get() = activity
@@ -149,6 +153,98 @@ class Sheets(
             themeButtons.add(b)
         }
 
+        // 启动页面
+        val startLabel = sectionLabel("启动页面")
+        startLabel.setPadding(0, ctx.sdpI(20f), 0, ctx.sdpI(9f))
+        root.addView(startLabel)
+
+        val startSeg = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            background = Ui.rounded(ctx, Ui.color(ctx, R.color.seg_track), 13f)
+            setPadding(ctx.sdpI(4f), ctx.sdpI(4f), ctx.sdpI(4f), ctx.sdpI(4f))
+        }
+        root.addView(startSeg, LinearLayout.LayoutParams(MP, WC))
+
+        val startModes = listOf(
+            StartPrefs.MODE_TIMETABLE to "课表",
+            StartPrefs.MODE_TOOLS to "工具",
+            StartPrefs.MODE_CUSTOM to "自定义",
+        )
+        val startButtons = mutableListOf<PillButton>()
+
+        // 自定义落点：两行四列，选中即写入偏好
+        val customBox = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, ctx.sdpI(10f), 0, 0)
+        }
+        root.addView(customBox, LinearLayout.LayoutParams(MP, WC))
+
+        val customPills = mutableListOf<Pair<PillButton, String>>()
+
+        fun syncCustomVisibility() {
+            customBox.visibility = if (StartPrefs.mode(ctx) == StartPrefs.MODE_CUSTOM) View.VISIBLE else View.GONE
+        }
+
+        fun syncCustomSelection() {
+            val current = StartPrefs.target(ctx)
+            customPills.forEach { (pill, target) -> pill.setOn(target == current) }
+        }
+
+        fun syncModes() {
+            val mode = StartPrefs.mode(ctx)
+            startButtons.forEachIndexed { index, btn -> btn.setOn(startModes[index].first == mode) }
+            syncCustomVisibility()
+            syncCustomSelection()
+        }
+
+        startModes.forEach { (value, label) ->
+            val b = PillButton(ctx).apply {
+                text = label
+                setOn(StartPrefs.mode(ctx) == value)
+                setOnClickListener {
+                    StartPrefs.setMode(ctx, value)
+                    syncModes()
+                    toast(
+                        when (value) {
+                            StartPrefs.MODE_TIMETABLE -> "启动页面：课表（下次打开生效）"
+                            StartPrefs.MODE_CUSTOM -> "启动页面：自定义（下次打开生效）"
+                            else -> "启动页面：工具（下次打开生效）"
+                        }
+                    )
+                }
+            }
+            startSeg.addView(b, LinearLayout.LayoutParams(0, WC, 1f))
+            startButtons.add(b)
+        }
+
+        StartPrefs.CUSTOM_TARGETS.chunked(4).forEachIndexed { rowIndex, group ->
+            val row = LinearLayout(ctx).apply { orientation = LinearLayout.HORIZONTAL }
+            customBox.addView(row, LinearLayout.LayoutParams(MP, WC).apply {
+                if (rowIndex > 0) topMargin = ctx.sdpI(8f)
+            })
+            group.forEachIndexed { i, (label, target) ->
+                val pill = PillButton(ctx).apply {
+                    text = label
+                    textSize = 12.5f
+                    setOn(false)
+                    setOnClickListener {
+                        StartPrefs.setTarget(ctx, target)
+                        syncModes()
+                        toast("启动页面：${StartPrefs.targetText(target)}（下次打开生效）")
+                    }
+                }
+                row.addView(pill, LinearLayout.LayoutParams(0, WC, 1f).apply {
+                    if (i > 0) leftMargin = ctx.sdpI(8f)
+                })
+                customPills.add(pill to target)
+            }
+            // 最后一行不足 4 个时补空位，保证列宽一致
+            repeat(4 - group.size) {
+                row.addView(View(ctx), LinearLayout.LayoutParams(0, WC, 1f).apply { leftMargin = ctx.sdpI(8f) })
+            }
+        }
+        syncModes()
+
         // 版本更新
         root.addView(View(ctx).apply {
             setBackgroundColor(Ui.color(ctx, R.color.line))
@@ -207,7 +303,7 @@ class Sheets(
         "49RMB 订阅包含哪些权益？" to
             "校园网加速、云打印额度 200 页、洗衣房 9 折、饮水机无限畅饮，按学期计费，可在「我」页底部查看并管理。",
         "怎么把教务系统的课表导入？" to
-            "在课表页下拉可触发同步，首次需要登录一次教务系统；之后每次打开会自动比对最新课表。",
+            "课表页右上角点「导入课表」，会打开 App 内置的浏览器：登录教务系统、进入「我的课表」页，再点底部的「导入当前页课表」即可，数据只存在本机。第一次可以先点起始页的「打开示例课表」验证一遍流程。长按「导入课表」可清空并恢复内置示例。",
         "圈子里的帖子可以删除吗？" to
             "自己发布的帖子长按可选择删除；他人内容请点右上角「···」举报，管理员会在 24 小时内处理。",
         "换手机之后数据还在吗？" to
@@ -477,15 +573,6 @@ class Sheets(
         }
         render()
 
-        root.addView(TextView(ctx).apply {
-            text = "仅作演示，不会真的扣款"
-            mono(10.5f)
-            letterSpacing = 0.04f
-            setTextColor(Ui.color(ctx, R.color.ink_3))
-            gravity = Gravity.CENTER
-            setPadding(0, ctx.sdpI(18f), 0, 0)
-        }, LinearLayout.LayoutParams(MP, WC))
-
         root.addView(goBtn, LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(22f) })
     }
 
@@ -501,7 +588,7 @@ class Sheets(
 
     fun plugins() {
         root.addView(ctx.titleText("获取插件"))
-        root.addView(sub("插件会出现在「快捷启动」中，随时可关闭"))
+        root.addView(sub("插件会出现在「工具启动」中，随时可关闭"))
 
         // 实景地图：已内置的插件，点开直接进 3D 校区
         root.addView(mapRow())
@@ -643,6 +730,140 @@ class Sheets(
             dismiss()
             toast("已进入支付流程（Demo）")
         }, LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(22f) })
+    }
+
+    // ------------------------------------------------------------ 编辑组
+
+    /** 刷新编辑组列表（增删组后重绘内容区） */
+    private lateinit var groupsBody: LinearLayout
+
+    fun editGroups() {
+        root.addView(ctx.titleText("编辑组"))
+        root.addView(sub("组是首页的分区，可增删；「常用」固定在最前"))
+
+        groupsBody = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+        root.addView(groupsBody, LinearLayout.LayoutParams(MP, WC))
+
+        renderGroupsList()
+
+        // 新增组：从功能目录里挑功能，起个名字
+        root.addView(cta("＋ 新增组") { promptAddGroup() },
+            LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(20f) })
+    }
+
+    private fun renderGroupsList() {
+        val ctx = this.ctx
+        groupsBody.removeAllViews()
+        val groups = HomeGroups.groups(ctx).toMutableList()
+        if (groups.isEmpty()) {
+            groupsBody.addView(TextView(ctx).apply {
+                text = "还没有自定义组，点下方「新增组」创建一个"
+                textSize = 13f
+                setTextColor(Ui.color(ctx, R.color.ink_3))
+                setPadding(0, ctx.sdpI(8f), 0, ctx.sdpI(8f))
+            })
+            return
+        }
+        groups.forEachIndexed { index, group ->
+            if (index > 0) groupsBody.addView(
+                View(ctx).apply { setBackgroundColor(Ui.color(ctx, R.color.line)) },
+                LinearLayout.LayoutParams(MP, 1),
+            )
+            val row = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, ctx.sdpI(14f), 0, ctx.sdpI(14f))
+            }
+            row.addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(ctx).apply {
+                    text = group.title
+                    textSize = 15.5f
+                    setTextColor(Pal.ink(ctx))
+                })
+                addView(TextView(ctx).apply {
+                    text = group.items.joinToString(" · ") { HomeGroups.title(it) }
+                    mono(10.5f)
+                    setTextColor(Ui.color(ctx, R.color.ink_3))
+                    setPadding(0, ctx.sdpI(4f), 0, 0)
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                })
+            }, LinearLayout.LayoutParams(0, WC, 1f))
+            // 删除按钮
+            row.addView(TextView(ctx).apply {
+                text = "删除"
+                textSize = 13f
+                setTextColor(Pal.accent(ctx))
+                setPadding(ctx.sdpI(14f), ctx.sdpI(6f), 0, ctx.sdpI(6f))
+                isClickable = true
+                setOnClickListener {
+                    HomeGroups.setHidden(ctx, group.id, true)
+                    renderGroupsList()
+                    onGroupsChanged?.invoke()
+                    toast("已删除「${group.title}」")
+                }
+                pressFeedback(0.94f)
+            })
+            groupsBody.addView(row, LinearLayout.LayoutParams(MP, WC))
+        }
+    }
+
+    /** 新增组：先输组名，再从功能目录多选 */
+    private fun promptAddGroup() {
+        val ctx = this.ctx
+        val input = android.widget.EditText(ctx).apply {
+            hint = "组名，例如「校园服务」"
+            textSize = 16f
+            maxLines = 1
+            filters = arrayOf(android.text.InputFilter.LengthFilter(12))
+            setTextColor(Pal.ink(ctx))
+            setHintTextColor(Ui.color(ctx, R.color.ink_3))
+            setPadding(ctx.sdpI(4f), ctx.sdpI(10f), ctx.sdpI(4f), ctx.sdpI(10f))
+            background = Ui.rounded(ctx, Pal.card(ctx), 12f)
+        }
+        val wrap = FrameLayout(ctx).apply {
+            setPadding(ctx.sdpI(20f), ctx.sdpI(6f), ctx.sdpI(20f), 0)
+            addView(input, FrameLayout.LayoutParams(MP, WC))
+        }
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("新增组")
+            .setView(wrap)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("下一步") { _, _ ->
+                val name = input.text.toString().trim()
+                if (name.isEmpty()) {
+                    toast("组名不能为空")
+                    return@setPositiveButton
+                }
+                pickGroupItems(name)
+            }
+            .show()
+    }
+
+    /** 选定组名后，从功能目录多选要放进组里的功能 */
+    private fun pickGroupItems(name: String) {
+        val ctx = this.ctx
+        val catalog = HomeGroups.CATALOG
+        val checked = BooleanArray(catalog.size) { false }
+        val labels = catalog.map { HomeGroups.title(it) }.toTypedArray()
+
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("选择「$name」里的功能")
+            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
+                checked[which] = isChecked
+            }
+            .setNegativeButton("取消", null)
+            .setPositiveButton("创建") { _, _ ->
+                val picked = catalog.filterIndexed { i, _ -> checked[i] }
+                val id = "g${System.currentTimeMillis()}"
+                val groups = HomeGroups.groups(ctx).toMutableList()
+                groups.add(HomeGroups.Group(id, name, picked))
+                HomeGroups.saveGroups(ctx, groups)
+                renderGroupsList()
+                toast("已创建组「$name」")
+            }
+            .show()
     }
 
 }

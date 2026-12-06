@@ -2,6 +2,7 @@ package com.example.applicationoneapp.ui.page
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Typeface
@@ -10,45 +11,51 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.appcompat.app.AppCompatActivity
+import com.example.applicationoneapp.R
 import com.example.applicationoneapp.common.Pal
 import com.example.applicationoneapp.common.ThemePrefs
+import com.example.applicationoneapp.data.TimetableParser
+import com.example.applicationoneapp.data.TimetableStore
+import com.example.applicationoneapp.data.TimetableStore.CourseItem
+import com.example.applicationoneapp.ui.BrowserActivity
 import com.example.applicationoneapp.ui.widget.PageShell
 import com.example.applicationoneapp.ui.widget.buildTodayHead
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
 import com.example.applicationoneapp.common.Ui.mono
 import com.example.applicationoneapp.common.Ui
-import com.example.applicationoneapp.R
+import android.widget.Toast
 
-/** 课程表：左侧节次时间轴 + 7 天网格 */
+/** 课程表：左侧节次时间轴 + 7 天网格，数据来自 [TimetableStore]（示例 / 教务系统导入） */
 @SuppressLint("ViewConstructor")
 class TimetablePage(
     context: Context,
     private val toast: (String) -> Unit,
 ) : PageShell(context) {
 
-    private data class Course(
-        val col: Int,
-        val row: Int,
-        val span: Int,
-        val name: String,
-        val place: String,
-        val bg: Int,
-        val fg: Int,
-    )
+    private var courses: List<CourseItem> = TimetableStore.load(context)
 
-    private val courses = listOf(
-        Course(1, 3, 2, "创新创业教育", "本部思源楼-335", R.color.tint_blue_bg, R.color.tint_blue_fg),
-        Course(3, 3, 2, "综合英语IV", "本部思源楼-236", R.color.tint_purple_bg, R.color.tint_purple_fg),
-        Course(4, 3, 2, "网络安全技术与实践", "本部第二实验楼仿真实验", R.color.tint_sand_bg, R.color.tint_sand_fg),
-        Course(1, 5, 2, "Web程序设计(C)", "本部计算机基础实验室-3(5)", R.color.tint_clay_bg, R.color.tint_clay_fg),
-        Course(4, 5, 2, "计算机组成原理", "本部第二实验楼-402-403计", R.color.tint_sage_bg, R.color.tint_sage_fg),
-        Course(2, 7, 2, "计算机组成原理", "本部第二实验楼-402-403计", R.color.tint_sage_bg, R.color.tint_sage_fg),
-        Course(3, 7, 2, "毛泽东思想和中国特色社会主义理论体系概论", "本部", R.color.tint_rose_bg, R.color.tint_rose_fg),
-        Course(4, 7, 2, "Web程序设计(C)", "本部计算机基础实验室-3(5)", R.color.tint_clay_bg, R.color.tint_clay_fg),
-    )
+    /** 上次渲染时的数据版本（导入时间戳），用来判断要不要重画 */
+    private var stamp: Long = TimetableStore.updatedAt(context)
+
+    /** 当前正在看的那一周 */
+    private var currentWeek: Int = TimetableStore.currentWeek(context)
+
+    /** 周数条的中间文字（「第 X 周」），切换周数时同步刷新 */
+    private var weekLabel: TextView? = null
 
     private val cellH: Int get() = context.sdpI(64f)
+
+    /**
+     * 要画几节。
+     *
+     * 默认 8 节（上午 4 + 下午 4），有晚上课就顺延到 12 节——
+     * 正方那类系统的课表本来就有 9-12 节，写死 8 行会把晚上的课全丢掉。
+     */
+    private val periodCount: Int
+        get() = maxOf(8, courses.maxOfOrNull { it.start + it.span - 1 } ?: 8)
+            .coerceIn(8, TimetableParser.MAX_PERIOD)
 
     init {
         addHead(buildTodayHead(context, "Today", "June 22，2026"))
@@ -56,27 +63,55 @@ class TimetablePage(
         buildBody()
     }
 
+    /** 导入回来 / 从设置页返回时重建网格 */
+    fun reload() {
+        courses = TimetableStore.load(context)
+        stamp = TimetableStore.updatedAt(context)
+        currentWeek = TimetableStore.currentWeek(context)
+        bodyContent.removeAllViews()
+        buildBody()
+    }
+
+    /** 切到某一周：只重建网格（保留页面滚动位置与表头） */
+    private fun selectWeek(week: Int) {
+        val w = week.coerceIn(1, TimetableStore.totalWeeks(context))
+        currentWeek = w
+        TimetableStore.setCurrentWeek(context, w)
+        weekLabel?.text = "第 $w 周"
+        bodyContent.removeAllViews()
+        buildBody()
+    }
+
+    /** 只有数据真的变了才重建，避免每次 onResume 把滚动位置清掉 */
+    fun reloadIfChanged() {
+        if (TimetableStore.updatedAt(context) != stamp) reload()
+    }
+
     private fun buildBody() {
         val ctx = context
         val root = bodyContent
         root.setPadding(0, ctx.sdpI(14f), 0, 0)
 
+        root.addView(buildWeekBar(), LinearLayout.LayoutParams(MP, WC))
+        root.addView(buildSourceBar(), LinearLayout.LayoutParams(MP, WC))
+
         val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
         val nums = listOf(15, 16, 17, 18, 19, 20, 21)
-        val today = 4
+        // 今天星期几（0 = 周一 … 6 = 周日），用于表头高亮
+        val today = (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
 
         // ---- 表头
         val header = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.BOTTOM
-            setPadding(0, 0, 0, ctx.sdpI(8f))
+            setPadding(0, ctx.sdpI(12f), 0, ctx.sdpI(8f))
         }
         root.addView(header, LinearLayout.LayoutParams(MP, WC))
 
         val timeColW = ctx.sdpI(40f)
         header.addView(TextView(ctx).apply {
             text = "6\n月"
-            mono(12f)
+            mono(Ui.Type.LABEL)
             gravity = Gravity.CENTER
             setTextColor(Ui.color(ctx, R.color.ink_3))
             setLineSpacing(0f, 1.05f)
@@ -91,13 +126,13 @@ class TimetablePage(
             }
             col.addView(TextView(ctx).apply {
                 text = wd
-                mono(12f)
+                mono(Ui.Type.LABEL)
                 if (isToday) typeface = Ui.MONO_BOLD
                 setTextColor(if (isToday) Pal.ink(ctx) else Ui.color(ctx, R.color.ink_3))
             })
             col.addView(TextView(ctx).apply {
                 text = nums[i].toString()
-                mono(14f)
+                mono(Ui.Type.BODY)
                 if (isToday) typeface = Ui.MONO_BOLD
                 setTextColor(if (isToday) Pal.ink(ctx) else Ui.color(ctx, R.color.ink_2))
                 setPadding(0, ctx.sdpI(2f), 0, ctx.sdpI(4f))
@@ -111,22 +146,25 @@ class TimetablePage(
 
         val times = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         bodyRow.addView(times, LinearLayout.LayoutParams(timeColW, WC))
+        // 默认值：晚上 4 节按 19:00 起、每节 50 分钟排。各校作息不同，
+        // 时间只作参考，真正对齐的是「第几节」。
         val slots = listOf(
             1 to "08:00\n08:50", 2 to "09:00\n09:50", 3 to "10:10\n11:00", 4 to "11:10\n12:00",
             5 to "14:00\n14:50", 6 to "15:00\n15:50", 7 to "16:10\n17:00", 8 to "17:10\n18:00",
-        )
+            9 to "19:00\n19:50", 10 to "20:00\n20:50", 11 to "21:00\n21:50", 12 to "22:00\n22:50",
+        ).take(periodCount)
         slots.forEach { (index, range) ->
             times.addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 addView(TextView(ctx).apply {
                     text = index.toString()
-                    mono(13f)
+                    mono(Ui.Type.LABEL)
                     setTextColor(Ui.color(ctx, R.color.ink_2))
                 })
                 addView(TextView(ctx).apply {
                     text = range
-                    mono(9.5f)
+                    mono(Ui.Type.MICRO)
                     setTextColor(Ui.color(ctx, R.color.ink_4))
                     gravity = Gravity.CENTER
                     setLineSpacing(0f, 1.05f)
@@ -139,62 +177,322 @@ class TimetablePage(
 
         val gridCol = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         gridWrap.addView(gridCol, FrameLayout.LayoutParams(MP, WC))
-        val lineColor = if (ThemePrefs.isDark(ctx)) Ui.color(ctx, R.color.line) else 0x80E6E7EA.toInt()
-        repeat(8) {
+        val lineColor = if (ThemePrefs.isDark(ctx)) {
+            Ui.color(ctx, R.color.line)
+        } else {
+            (Ui.color(ctx, R.color.line) and 0x00FFFFFF) or 0x80000000.toInt()
+        }
+        repeat(periodCount) {
             gridCol.addView(GridRow(ctx, lineColor), LinearLayout.LayoutParams(MP, cellH))
         }
 
+        // 只画当前周有课的课程；周次为空（无周次信息）视为全程上课
+        val snapshot = courses.filter { TimetableStore.weekMatches(it.weeks, currentWeek) }
         gridWrap.post {
             val cellW = gridWrap.width / 7f
-            courses.forEach { course ->
-                val card = courseCard(course)
+            // 同一格可能有多门课（正方把不同周次的课塞在一个单元格里），
+            // 按「星期 + 起始节次」归组后竖着均分这块高度，不然会叠在一起只看见最后一门。
+            val blocks = snapshot.withIndex().groupBy { "${it.value.day}-${it.value.start}" }
+            blocks.values.forEach { group ->
+                val head = group.first().value
+                val holder = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
                 val lp = FrameLayout.LayoutParams(
                     (cellW - ctx.sdpI(3f)).toInt(),
-                    (cellH * course.span - ctx.sdpI(3f)).toInt(),
+                    (cellH * head.span - ctx.sdpI(3f)).toInt(),
                 )
-                lp.leftMargin = ((course.col - 1) * cellW).toInt() + ctx.sdpI(1.5f)
-                lp.topMargin = (course.row - 1) * cellH + ctx.sdpI(1.5f)
-                gridWrap.addView(card, lp)
+                lp.leftMargin = ((head.day - 1) * cellW).toInt() + ctx.sdpI(1.5f)
+                lp.topMargin = (head.start - 1) * cellH + ctx.sdpI(1.5f)
+                gridWrap.addView(holder, lp)
+
+                group.forEachIndexed { i, indexed ->
+                    holder.addView(
+                        courseCard(indexed.value, indexed.index, group.size > 1),
+                        LinearLayout.LayoutParams(MP, 0, 1f).apply {
+                            if (i > 0) topMargin = ctx.sdpI(2f)
+                        },
+                    )
+                }
             }
         }
     }
 
-    private fun courseCard(course: Course): View {
+    /**
+     * 周数切换条：左「◀」上一周、右「▶」下一周，中间「第 X 周 · N 门课」，
+     * 点中间弹出周数设置面板（自定义当前周 / 总周数 / 开学日期）。
+     */
+    private fun buildWeekBar(): View {
         val ctx = context
+        val total = TimetableStore.totalWeeks(ctx)
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, 0, 0, ctx.sdpI(10f))
+        }
+
+        val visibleCount = courses.count { TimetableStore.weekMatches(it.weeks, currentWeek) }
+        weekLabel = TextView(ctx).apply {
+            text = "第 $currentWeek 周 · $visibleCount 门课"
+            mono(Ui.Type.LABEL)
+            gravity = Gravity.CENTER
+            setTextColor(Pal.ink(ctx))
+            background = Ui.rounded(ctx, Pal.card(ctx), 999f)
+            setPadding(ctx.sdpI(18f), ctx.sdpI(9f), ctx.sdpI(18f), ctx.sdpI(9f))
+            isClickable = true
+            setOnClickListener { openWeekSheet() }
+            pressFeedback(0.96f)
+        }
+
+        fun arrow(label: String, onClick: () -> Unit): TextView = TextView(ctx).apply {
+            text = label
+            textSize = Ui.Type.SECTION
+            gravity = Gravity.CENTER
+            setTextColor(Pal.ink(ctx))
+            background = Ui.rounded(ctx, Pal.card(ctx), 999f)
+            setPadding(ctx.sdpI(14f), ctx.sdpI(9f), ctx.sdpI(14f), ctx.sdpI(9f))
+            isClickable = true
+            setOnClickListener { onClick() }
+            pressFeedback(0.9f)
+        }
+
+        val prev = arrow("◀") {
+            if (currentWeek > 1) selectWeek(currentWeek - 1)
+        }
+        val next = arrow("▶") {
+            if (currentWeek < total) selectWeek(currentWeek + 1)
+        }
+
+        row.addView(prev)
+        row.addView(weekLabel!!, LinearLayout.LayoutParams(0, WC, 1f).apply {
+            leftMargin = ctx.sdpI(10f)
+            rightMargin = ctx.sdpI(10f)
+        })
+        row.addView(next)
+        return row
+    }
+
+    /** 周数设置面板：调整当前周、总周数、开学日期（用于自动推算） */
+    private fun openWeekSheet() {
+        val ctx = context
+        com.google.android.material.bottomsheet.BottomSheetDialog(ctx, R.style.SheetDialog).apply {
+            val container = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(ctx.sdpI(20f), ctx.sdpI(10f), ctx.sdpI(20f), ctx.sdpI(28f))
+            }
+            container.addView(View(ctx).apply {
+                background = Ui.rounded(ctx, Ui.color(ctx, R.color.ink_4), 4f)
+            }, LinearLayout.LayoutParams(ctx.sdpI(40f), ctx.sdpI(4f)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = ctx.sdpI(16f)
+            })
+
+            fun sectionLabel(text: String) = TextView(ctx).apply {
+                this.text = text
+                mono(10.5f)
+                letterSpacing = 0.12f
+                setTextColor(Ui.color(ctx, R.color.ink_3))
+                setPadding(0, 0, 0, ctx.sdpI(9f))
+            }
+
+            fun rowOf(label: String, input: android.widget.EditText) = LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(TextView(ctx).apply {
+                    text = label
+                    textSize = 14.5f
+                    setTextColor(Pal.ink(ctx))
+                }, LinearLayout.LayoutParams(0, WC, 1f))
+                addView(input, LinearLayout.LayoutParams(ctx.sdpI(120f), WC))
+            }
+
+            fun numberInput(hint: String): android.widget.EditText =
+                android.widget.EditText(ctx).apply {
+                    this.hint = hint
+                    textSize = 15f
+                    maxLines = 1
+                    inputType = android.text.InputType.TYPE_CLASS_NUMBER
+                    setTextColor(Pal.ink(ctx))
+                    setHintTextColor(Ui.color(ctx, R.color.ink_3))
+                    gravity = Gravity.CENTER
+                    setPadding(ctx.sdpI(10f), ctx.sdpI(9f), ctx.sdpI(10f), ctx.sdpI(9f))
+                    background = Ui.rounded(ctx, Pal.card(ctx), 12f)
+                }
+
+            container.addView(TextView(ctx).apply {
+                text = "周数设置"
+                textSize = 19f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(Pal.ink(ctx))
+            })
+            container.addView(TextView(ctx).apply {
+                text = "课表会按周次显示对应课程，周数可自定义"
+                textSize = 13f
+                setTextColor(Ui.color(ctx, R.color.ink_3))
+                setPadding(0, ctx.sdpI(5f), 0, ctx.sdpI(16f))
+            })
+
+            container.addView(sectionLabel("当前周"))
+            val curInput = numberInput("${currentWeek}").apply { setText("$currentWeek") }
+            container.addView(rowOf("当前是第几周", curInput))
+
+            container.addView(sectionLabel("总周数").apply {
+                setPadding(0, ctx.sdpI(18f), 0, ctx.sdpI(9f))
+            })
+            val totalInput = numberInput("${TimetableStore.totalWeeks(ctx)}")
+                .apply { setText("${TimetableStore.totalWeeks(ctx)}") }
+            container.addView(rowOf("本学期共几周", totalInput))
+
+            container.addView(sectionLabel("开学日期").apply {
+                setPadding(0, ctx.sdpI(18f), 0, ctx.sdpI(9f))
+            })
+            val dateInput = numberInput("开学那周的周一，如 2026-09-07").apply {
+                inputType = android.text.InputType.TYPE_CLASS_TEXT
+                setText(TimetableStore.startDate(ctx))
+            }
+            container.addView(rowOf("开学日期（可选）", dateInput))
+
+            container.addView(TextView(ctx).apply {
+                text = "设了开学日期后，当前周会自动按日期推算；没设就手动选周。"
+                textSize = 12f
+                setTextColor(Ui.color(ctx, R.color.ink_4))
+                setPadding(0, ctx.sdpI(10f), 0, ctx.sdpI(16f))
+                setLineSpacing(0f, 1.5f)
+            })
+
+            container.addView(TextView(ctx).apply {
+                text = "确定"
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setTextColor(Pal.onInk(ctx))
+                background = Ui.rounded(ctx, Pal.ink(ctx), 14f)
+                isClickable = true
+                setPadding(0, ctx.sdpI(14f), 0, ctx.sdpI(14f))
+                setOnClickListener {
+                    val total = totalInput.text.toString().trim().toIntOrNull()
+                        ?.coerceIn(1, 30) ?: TimetableStore.totalWeeks(ctx)
+                    val cur = curInput.text.toString().trim().toIntOrNull()
+                        ?.coerceIn(1, total) ?: currentWeek.coerceIn(1, total)
+                    val date = dateInput.text.toString().trim()
+                    TimetableStore.setTotalWeeks(ctx, total)
+                    TimetableStore.setStartDate(ctx, date)
+                    dismiss()
+                    selectWeek(cur)
+                    toast("已切换到第 $cur 周")
+                }
+                pressFeedback(0.98f)
+            }, LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(8f) })
+
+            val scroll = androidx.core.widget.NestedScrollView(ctx).apply {
+                isFillViewport = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                addView(container)
+            }
+            setContentView(scroll)
+            setCanceledOnTouchOutside(true)
+            show()
+            behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            behavior.isDraggable = true
+        }
+    }
+
+    /** 数据来源条：左侧说明当前是示例还是导入来的，右侧一颗导入按钮 */
+    private fun buildSourceBar(): View {
+        val ctx = context
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        row.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(ctx).apply {
+                text = TimetableStore.summary(ctx)
+                mono(Ui.Type.LABEL)
+                setTextColor(Pal.ink(ctx))
+            })
+            addView(TextView(ctx).apply {
+                text = "共 ${courses.size} 门课 · 长按「导入课表」可恢复示例"
+                mono(Ui.Type.MICRO)
+                setTextColor(Ui.color(ctx, R.color.ink_4))
+                setPadding(0, ctx.sdpI(4f), 0, 0)
+            })
+        }, LinearLayout.LayoutParams(0, WC, 1f))
+
+        val import = TextView(ctx).apply {
+            text = "导入课表"
+            textSize = Ui.Type.LABEL
+            gravity = Gravity.CENTER
+            setTextColor(Pal.onInk(ctx))
+            background = Ui.rounded(ctx, Pal.ink(ctx), 999f)
+            setPadding(ctx.sdpI(15f), ctx.sdpI(8f), ctx.sdpI(15f), ctx.sdpI(8f))
+            isClickable = true
+            setOnClickListener { openBrowser() }
+            setOnLongClickListener {
+                TimetableStore.clear(ctx)
+                reload()
+                toast("已恢复内置示例课表")
+                true
+            }
+            pressFeedback(0.94f)
+        }
+        row.addView(import)
+        return row
+    }
+
+    private fun openBrowser() {
+        val ctx = context
+        if (ctx !is AppCompatActivity) {
+            toast("请在主界面里打开浏览器")
+            return
+        }
+        ctx.startActivity(Intent(ctx, BrowserActivity::class.java))
+        ctx.overridePendingTransition(R.anim.route_in, R.anim.route_out)
+    }
+
+    /**
+     * @param compact 同一格有两门以上课、只分到半格高度时收紧排版（字号缩小、地点只留一行）
+     */
+    private fun courseCard(course: CourseItem, index: Int, compact: Boolean = false): View {
+        val ctx = context
+        val (bg, fg) = TimetableStore.colorOf(index)
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(ctx.sdpI(2f), ctx.sdpI(5f), ctx.sdpI(2f), ctx.sdpI(5f))
-            background = Ui.rounded(ctx, Ui.color(ctx, course.bg), 9f)
+            setPadding(ctx.sdpI(2f), ctx.sdpI(if (compact) 3f else 5f), ctx.sdpI(2f), ctx.sdpI(if (compact) 3f else 5f))
+            background = Ui.rounded(ctx, Ui.color(ctx, bg), 9f)
             isClickable = true
-            setOnClickListener { toast("${course.name} · ${course.place}") }
+            setOnClickListener {
+                val extra = if (course.weeks.isBlank()) "" else " · ${course.weeks}"
+                toast("${course.name} · ${course.place}$extra")
+            }
             pressFeedback(0.97f)
         }
         card.addView(TextView(ctx).apply {
             text = course.name
-            textSize = 10f
-            setTextColor(Ui.color(ctx, course.fg))
+            textSize = if (compact) Ui.Type.MICRO else Ui.Type.CAPTION
+            setTextColor(Ui.color(ctx, fg))
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             gravity = Gravity.CENTER
-            maxLines = 5
+            maxLines = if (compact) 3 else 5
             setLineSpacing(0f, 1.26f)
             ellipsize = android.text.TextUtils.TruncateAt.END
         }, LinearLayout.LayoutParams(WC, 0, 1f).apply { gravity = Gravity.CENTER })
-        card.addView(TextView(ctx).apply {
-            text = "★"
-            textSize = 8f
-            setTextColor(Ui.color(ctx, course.fg))
-            alpha = 0.6f
-            gravity = Gravity.CENTER
-            setPadding(0, ctx.sdpI(2f), 0, 0)
-        })
+        if (!compact) {
+            card.addView(TextView(ctx).apply {
+                text = "★"
+                textSize = Ui.Type.MICRO
+                setTextColor(Ui.color(ctx, fg))
+                alpha = 0.6f
+                gravity = Gravity.CENTER
+                setPadding(0, ctx.sdpI(2f), 0, 0)
+            })
+        }
         card.addView(TextView(ctx).apply {
             text = course.place
-            textSize = 9f
-            setTextColor(Ui.color(ctx, course.fg))
+            textSize = Ui.Type.MICRO
+            setTextColor(Ui.color(ctx, fg))
             alpha = 0.78f
             gravity = Gravity.CENTER
-            maxLines = 3
+            maxLines = if (compact) 1 else 3
             ellipsize = android.text.TextUtils.TruncateAt.END
         })
         return card

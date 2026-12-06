@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>回归用例：只有纵排版课表（无周课表）</title>
+<style>
+  body{font-family:sans-serif;margin:0;padding:16px}
+  table{border-collapse:collapse}
+  td{border:1px solid #ccc;padding:4px;font-size:12px}
+</style>
+</head>
+<body>
+<!--
+  页面上只有「纵排版」（星期 | 节次 | 课表信息），没有 7 列周课表 ——
+  这时抓取脚本必须退回纵排版，否则用户永远导入不了。
+  另外仍然摆一张 12 列 × 3 行的空壳表，确认它不会被选中。
+-->
+<table id="layout-shell" width="100%">
+  <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+</table>
+
+<div style="display:none">
+  <table id="kbtable" class="kbgrid">
+    <tr><td colspan="3">2026-2027学年第1学期 李郎迅的课表</td></tr>
+    <tr><td>星期</td><td>节次</td><td>课表信息</td></tr>
+    <tr>
+      <td rowspan="2">星期一</td><td>5-6</td>
+      <td>单片机与嵌入式系统★<br/>周数：1-15周(单) 校区:本部 上课地点：第二实验楼 仿真实验室-108 教师 ：张康宁(主讲)</td>
+    </tr>
+    <tr>
+      <td>7-8</td>
+      <td>微机系统与接口技术★<br/>周数：1-9周 校区:本部 上课地点：思源楼-430 教师 ：孙俊卿(主讲)</td>
+    </tr>
+    <tr>
+      <td>星期二</td><td>3-4</td>
+      <td>【调】习近平新时代中国特色社会主义思想概论★<br/>周数：1-12周 校区:本部 上课地点：思源楼339-智慧教室 教师 ：赵宏(主讲)</td>
+    </tr>
+    <tr><td>星期三</td><td></td><td></td></tr>
+    <tr><td>星期四</td><td></td><td></td></tr>
+    <tr><td>星期五</td><td></td><td></td></tr>
+    <tr><td>星期六</td><td></td><td></td></tr>
+    <tr><td>星期日</td><td></td><td></td></tr>
+  </table>
+</div>
+</body>
+</html>

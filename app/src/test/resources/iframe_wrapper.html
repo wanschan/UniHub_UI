@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head><meta charset="utf-8"/><title>回归用例：课表在 iframe 里</title></head>
+<body>
+<!--
+  对应「VPN 门户 → 教务系统 → 查询页」这种套壳页面：课表不在主文档里，
+  而在一层同源 iframe 中。抓取脚本要递归进子文档，否则一张有字的表都找不到。
+-->
+<p>请稍候，正在加载教务系统…</p>
+<iframe id="main" src="hidden_timetable.html" style="width:1100px;height:600px;border:0"></iframe>
+</body>
+</html>

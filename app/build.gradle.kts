@@ -31,8 +31,8 @@ android {
         applicationId = "com.example.applicationoneapp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 2
-        versionName = "26w46a"
+        versionCode = 5
+        versionName = "26w49b"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 

@@ -64,7 +64,8 @@ object ThemePrefs {
         else -> "跟随系统"
     }
 
-    fun settingsSummary(ctx: Context) = "${langText(ctx)} · ${themeText(ctx)}"
+    fun settingsSummary(ctx: Context) =
+        "${langText(ctx)} · ${themeText(ctx)} · 启动页 ${StartPrefs.modeText(ctx)}"
 
     fun lightStatusBar(activity: Activity, lightIconsOnDarkBackground: Boolean) {
         val window = activity.window

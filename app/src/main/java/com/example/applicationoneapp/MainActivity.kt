@@ -1,5 +1,6 @@
 package com.example.applicationoneapp
 
+import android.Manifest
 import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
@@ -8,17 +9,27 @@ import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.example.applicationoneapp.auth.AuthStore
+import com.example.applicationoneapp.common.StartPrefs
+import com.example.applicationoneapp.data.HomeGroups
+import com.example.applicationoneapp.ui.BrowserActivity
+import com.example.applicationoneapp.ui.CalendarActivity
 import com.example.applicationoneapp.ui.CampusMapActivity
+import com.example.applicationoneapp.ui.EmptyRoomActivity
+import com.example.applicationoneapp.ui.GradesActivity
 import com.example.applicationoneapp.ui.LoginActivity
-import com.example.applicationoneapp.common.Pal
+import com.example.applicationoneapp.ui.MaterialsActivity
+import com.example.applicationoneapp.ui.PluginsActivity
+import com.example.applicationoneapp.ui.SmartLockActivity
 import com.example.applicationoneapp.common.ThemePrefs
 import com.example.applicationoneapp.ui.page.CirclesPage
 import com.example.applicationoneapp.ui.page.HomePage
 import com.example.applicationoneapp.ui.page.MePage
 import com.example.applicationoneapp.ui.page.TimetablePage
 import com.example.applicationoneapp.ui.sheet.Sheets
+import com.example.applicationoneapp.ui.widget.PageBackdrop
 import com.example.applicationoneapp.ui.widget.PageShell
 import com.example.applicationoneapp.ui.widget.SheetController
 import com.example.applicationoneapp.ui.widget.TabBar
@@ -32,10 +43,17 @@ class MainActivity : AppCompatActivity() {
     private lateinit var toast: ToastView
     private lateinit var pages: List<PageShell>
     private lateinit var mePage: MePage
+    private lateinit var timetablePage: TimetablePage
 
     private var current = 0
     private var animating = false
     private val sheetController by lazy { SheetController(this) }
+
+    private lateinit var homePage: HomePage
+
+    private val requestCamera = registerForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted -> homePage.onCameraPermissionResult(granted) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemePrefs.apply(this)
@@ -48,6 +66,11 @@ class MainActivity : AppCompatActivity() {
         }
         buildUi()
         registerBackCallback()
+
+        // 首帧布局完成后再按「启动页面」偏好跳转，否则切换动画拿到的宽度是 0
+        if (savedInstanceState == null) {
+            pagesBox.post { applyStartTarget() }
+        }
     }
 
     /** 返回逻辑：先关弹层 → 回首页 → 退出（走 OnBackPressedDispatcher，兼容手势返回） */
@@ -69,20 +92,20 @@ class MainActivity : AppCompatActivity() {
 
     private fun buildUi() {
         val rootView = FrameLayout(this)
-        rootView.setBackgroundColor(Pal.bg(this))
-        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        rootView.addView(column, FrameLayout.LayoutParams(MP, MP))
+        rootView.background = PageBackdrop(this)
 
+        // 页面铺满全屏（含导航条后方），导航条做成悬浮层压在内容上
         pagesBox = FrameLayout(this)
-        column.addView(pagesBox, LinearLayout.LayoutParams(MP, 0, 1f))
+        rootView.addView(pagesBox, FrameLayout.LayoutParams(MP, MP))
 
+        // 悬浮玻璃导航：距底 14dp、左右各 14dp，高 56dp
         tabBar = TabBar(this)
         tabBar.onSelect = { index -> go(index) }
-        column.addView(tabBar, LinearLayout.LayoutParams(MP, WC).apply {
+        rootView.addView(tabBar, FrameLayout.LayoutParams(MP, sdpI(56f)).apply {
+            gravity = Gravity.BOTTOM
             leftMargin = sdpI(14f)
             rightMargin = sdpI(14f)
-            topMargin = sdpI(10f)
-            bottomMargin = sdpI(16f)
+            bottomMargin = sdpI(14f)
         })
 
         toast = ToastView(this)
@@ -91,18 +114,21 @@ class MainActivity : AppCompatActivity() {
             bottomMargin = sdpI(120f)
         })
 
-        val home = HomePage(
+        homePage = HomePage(
             this,
             toast = { msg -> toast.show(msg) },
-            onOpenTimetable = { go(1) },
-            onGetPlugins = { showSheet { it.plugins() } },
+            onOpenMap = { openMap() },
+            onGetPlugins = { openPage(PluginsActivity::class.java) },
             onMenu = { toast.show("更多入口即将开放（Demo）") },
+            onOpenItem = { id -> openItem(id) },
+            onRequestCamera = { requestCamera.launch(Manifest.permission.CAMERA) },
         )
-        val timetable = TimetablePage(this) { msg -> toast.show(msg) }
+        timetablePage = TimetablePage(this) { msg -> toast.show(msg) }
         val circles = CirclesPage(this) { msg -> toast.show(msg) }
         mePage = MePage(
             context = this,
             onSettings = { showSheet { it.settings() } },
+            onEditGroups = { showSheet { it.editGroups() } },
             onFaq = { showSheet { it.faq() } },
             onAbout = { showSheet { it.about() } },
             onPrivacy = { showSheet { it.privacy() } },
@@ -110,7 +136,10 @@ class MainActivity : AppCompatActivity() {
             onSponsor = { showSheet { it.sponsor() } },
             onVip = { showSheet { it.vip() } },
         )
-        pages = listOf(home, timetable, circles, mePage)
+        pages = listOf(homePage, timetablePage, circles, mePage)
+
+        // 导航条浮在内容上（56 + 底边距 14 + 呼吸 12），页面底部让出这段高度
+        pages.forEach { it.setFloatingBarInset(sdpI(82f)) }
 
         pages.forEach { page ->
             pagesBox.addView(page, FrameLayout.LayoutParams(MP, MP))
@@ -124,6 +153,38 @@ class MainActivity : AppCompatActivity() {
         setContentView(rootView)
         setupSystemBars(rootView)
         tabBar.select(0)
+    }
+
+    /** 按设置里的「启动页面」落到指定 Tab 或二级页面 */
+    private fun applyStartTarget() {
+        when (StartPrefs.resolve(this)) {
+            StartPrefs.TAB_TIMETABLE -> go(1)
+            StartPrefs.TAB_CIRCLES -> go(2)
+            StartPrefs.TAB_ME -> go(3)
+            StartPrefs.PAGE_GRADES -> openPage(GradesActivity::class.java)
+            StartPrefs.PAGE_CALENDAR -> openPage(CalendarActivity::class.java)
+            StartPrefs.PAGE_ROOMS -> openPage(EmptyRoomActivity::class.java)
+            StartPrefs.PAGE_MATERIALS -> openPage(MaterialsActivity::class.java)
+            StartPrefs.PAGE_BROWSER -> openPage(BrowserActivity::class.java)
+            else -> Unit
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // 从内置浏览器导入完回来，课表数据变了才重画
+        if (::timetablePage.isInitialized) timetablePage.reloadIfChanged()
+        if (::homePage.isInitialized) homePage.onHostResume()
+    }
+
+    override fun onPause() {
+        if (::homePage.isInitialized) homePage.onHostPause()
+        super.onPause()
+    }
+
+    override fun onDestroy() {
+        if (::homePage.isInitialized) homePage.onHostDestroy()
+        super.onDestroy()
     }
 
     private fun setupSystemBars(root: View) {
@@ -140,6 +201,34 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /** 打开二级页面（校园服务 / 浏览器等） */
+    private fun openPage(cls: Class<*>) {
+        startActivity(Intent(this, cls))
+        overridePendingTransition(R.anim.route_in, R.anim.route_out)
+    }
+
+    /** 打开实景地图（首页「校园地图」工具与插件库入口共用） */
+    private fun openMap() {
+        openPage(CampusMapActivity::class.java)
+    }
+
+    /** 首页「组」里某个功能被点击，按 id 路由到对应页面或占位提示 */
+    private fun openItem(id: String) {
+        when (id) {
+            HomeGroups.ITEM_MAP -> openPage(CampusMapActivity::class.java)
+            HomeGroups.ITEM_MATERIALS -> openPage(MaterialsActivity::class.java)
+            HomeGroups.ITEM_GRADES -> openPage(GradesActivity::class.java)
+            HomeGroups.ITEM_CALENDAR -> openPage(CalendarActivity::class.java)
+            HomeGroups.ITEM_ROOMS -> openPage(EmptyRoomActivity::class.java)
+            HomeGroups.ITEM_BROWSER -> openPage(BrowserActivity::class.java)
+            HomeGroups.ITEM_LOCK -> openPage(SmartLockActivity::class.java)
+            HomeGroups.ITEM_VPN -> toast.show("科学上网 · 即将开放")
+            HomeGroups.ITEM_PACKAGE -> toast.show("取件码 · 即将开放")
+            HomeGroups.ITEM_GEO -> toast.show("虚拟位置 · 即将开放")
+            else -> toast.show("功能即将开放")
+        }
+    }
+
     /** 打开底部弹层；每次新建 Sheets，往弹层容器里追加内容 */
     private fun showSheet(block: (Sheets) -> Unit) {
         sheetController.show { container ->
@@ -149,9 +238,9 @@ class MainActivity : AppCompatActivity() {
                 { sheetController.dismiss() },
                 onOpenMap = {
                     sheetController.dismiss()
-                    startActivity(Intent(this, CampusMapActivity::class.java))
-                    overridePendingTransition(R.anim.route_in, R.anim.route_out)
+                    openMap()
                 },
+                onGroupsChanged = { homePage.refreshGroups() },
             )
             sheets.reset(container)
             block(sheets)

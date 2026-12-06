@@ -15,6 +15,21 @@ object Ui {
 
     const val BASE_WIDTH = 392f
 
+    /**
+     * 全局字号阶梯。所有页面统一从这里取值，避免同一层级在不同页面
+     * 出现 8f / 9f / 10f 混用导致的「大小不协调」。
+     * 按 392dp 设计稿标注，实际由 TextView.textSize 的 sp 缩放处理。
+     */
+    object Type {
+        const val DISPLAY = 30f   // 页头大标题 Today
+        const val TITLE = 21f     // 二级页标题
+        const val SECTION = 16f   // 分栏 / 段落标题
+        const val BODY = 14f      // 正文
+        const val LABEL = 12f     // 表头 / 次要信息
+        const val CAPTION = 11f   // 课程名 / 卡片内说明
+        const val MICRO = 10f     // 时间 / 地点 / 辅助
+    }
+
     fun dp(context: Context, value: Float): Int =
         (context.resources.displayMetrics.density * value + 0.5f).toInt()
 

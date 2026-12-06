@@ -19,6 +19,88 @@ UniHub 的每一次更新都有一个可读、可排序的编号，规则如下�
 
 ---
 
+## 26w49b · 2026-12-06
+
+> 一句话：插件库上线 + 智能门锁从「即将开放」变成能连能测的 BLE 工具。
+
+### 新增
+
+- **插件库**（`design/plugins.html` → App 内 `ui/PluginsActivity`）
+  - 首页「获取插件」进入，Edge Add-ons 风格：黑白极简 + 橙色点缀，半透明顶栏。
+  - 分类导航 + 搜索 + 排序 + 安装状态本地存储，推广位 4 组自动轮播。
+  - 配套开发者文档（`design/plugins-dev.html`）：manifest / 生命周期 / `ctx` API / 发布流程。
+- **智能门锁 BLE 测试台**（`ui/SmartLockActivity`）
+  - 扫描附近 BLE → 连接 GATT → 枚举全部服务/特征值 → 自由发帧。
+  - 常用设备置顶固定（长按固定/移出，本地持久化）、「只看门锁」过滤无关设备。
+  - 握手 `55AA0010`、开门 `55AAFF0B0000` / `55AAFF0B0001000A` 三帧一键发送，hex 自定义输入。
+- 首页「组」体系：常用分组 + 编辑组，`智能门锁/科学上网/资料/取件码` 默认入口。
+
+### 改进
+
+- 空闲教室 / 成绩单 / 校历 / 学习资料四个二级页面统一继承 `BasePageActivity`。
+- 启动页面偏好：可设为课表 / 圈子 / 我 / 指定二级页。
+- BLE 扫描节流 + 连接重试，避免密集广播时主线程卡死。
+
+### 安全
+
+- 密钥一律走 `local.properties` 注入 `BuildConfig`，源码不落真实 Key。
+
+---
+
+## 26w49a · 2026-12-02
+
+> 一句话：课表导入在「表格结构对、每个格子却读不到字」这种情况下，终于有了能打赢的兜底。
+
+### 修复
+
+- **表格有骨架、DOM 字数 1099 / 1306，但逐格「有字 0」**（`EXTRACT_JS` → v6）
+  这一轮把 v5 的现场诊断（`原文` 有值、`有字` 全 0）当作分岔点，加了两条互相独立的兜底：
+  1. **`innerHTML` 去标签取字**：完全不碰 DOM 文本节点，只做字符串处理。页面脚本重写了
+     `innerText` / `textContent`（老 IE 兼容 shim 常见）、或 WebView 对隐藏子树处理与 Chrome 不同，
+     都能靠这一条把字捞回来；顺带解码 `&nbsp;` / `&#160;` 等实体。
+  2. **坐标重建 `geomGrid()`**：正方那种「表格只画线、课程文字画在绝对定位 div 覆盖层」的排版，
+     `<td>` 里一个字都没有，`table.textContent` 也可能只有脚本文本。改成只认坐标：
+     拿表格行列边界，把落在表格区域内的文本节点按**容器矩形重叠最多**的行列归位，
+     再用容器高宽反推 `rowspan` / `colspan`，晚间 9-12 节和一格多课都保住。
+- **诊断从「有字 0」细到能定位病因**：每张表新增「td 几个 / 其中几个 td 自己也没字 /
+  `innerHTML` 多长 / 从 HTML 捞到的样本 / 走的是 dom 还是坐标重建（via）」。
+  下次再读不到字，一眼分清是「字不在 td 里」还是「取文本的路子不对」。
+
+### 改进
+
+- debug 包开启 WebView 远端调试（`WebView.setWebContentsDebuggingEnabled`），
+  `tools/webview_eval.py` 可以直接用 CDP 在**真实 WebView** 里跑 `EXTRACT_JS`，
+  既能复现「Chrome 能跑、App 里不行」，也能 `--shim textContent,innerText` 模拟属性被打空。
+  debug manifest 把内置浏览器临时导出来，方便 `adb shell am start` 直达某个页面。
+- 新增两个回归页与夹具：`geom_timetable.html`（字全在覆盖层，坐标重建 7 门课）、
+  `iframe_wrapper.html`（iframe 套壳）、`pseudo_timetable.html`（表单值 + 伪元素）。
+  单测 24 个全绿。
+
+## 26w46b · 2026-11-13
+
+> 一句话：课表导入从「只认一种页面」改成「页面长成什么样都能读出课」，并把失败原因摊开给你看。
+
+### 修复
+
+- **课表导入读不到字**（`BrowserActivity.EXTRACT_JS` → v5）
+  现场表现是「表格 12 张、0 列 × 0 行、每张表有字 0」，但页面明明看得见课表。根因不在选表，而在取文本：
+  1. **可编辑课表**：格子里的字在 `<input value>` / `<textarea>` / `<select>` 里，`textContent` 是空的 → 兜底读 `value`；
+  2. **伪元素画的字**：`::before` / `::after` 的 `content` 不进 DOM 文本 → 问 `getComputedStyle(el, '::before')`；
+  3. **页面套壳**：课表在同源 iframe / frame 里（VPN 门户 → 教务系统 → 查询页）→ 递归进子文档，最多三层；
+  4. **组件化页面**：表在 open shadow root 里，`document.getElementsByTagName('table')` 穿不进去 → 单独捞。
+  每张表的诊断信息新增「原文」（DOM 里真实字数）与「整页文字 / 各文档字数」，一眼分得清「页面没内容」还是「我们没取到」。
+- **整格糊成一行时课程名吃掉地点前缀**（`TimetableParser`）
+  `移动互联网技术 第一实验楼机房C104` 被切成课程名「移动互联网技术 第一」+ 地点「实验楼机房C104」。
+  现在先按空格切「课程名 / 地点」，再按特征词切，并把「第一 / 第二 / 教三 / 三号」这类建筑名前缀一起划进地点。
+- **重试次数文案对不上**：整页空时重抓上限是 8 次，按钮却一直显示 `x/5`。现在显示当前这一轮的真实上限。
+
+### 改进
+
+- 新增回归页与单测：`iframe_wrapper.html`（课表在 iframe 里）、`pseudo_timetable.html`（字在表单值与伪元素里），
+  单测 23 个全绿；`tools/probe_extract.py` 支持 `--local`，能把探针页放在页面同目录以加载 `<iframe src>` 相对路径。
+- 抓取夹具统一到 v5 格式（`zf_kb_grid.json` / `zf_sample_grid.json` / `hidden_grid.json` /
+  `vertical_small_grid.json` / `iframe_grid.json` / `pseudo_grid.json`）。
+
 ## 26w46a · 2026-11-12
 
 > 一句话：从「点一下就能进的 Demo」变成「真的要收验证码才能进」，顺带把校园搬进了 3D。

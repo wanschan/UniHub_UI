@@ -1,0 +1,851 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>UniHub 插件库 · Add-ons</title>
+<style>
+  :root{
+    --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+    --mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, "Courier New", monospace;
+    --paper:#ffffff;
+    --ink:#111214;
+    --ink-2:#4a4d52;
+    --ink-3:#9a9ea5;
+    --line:#e6e7ea;
+    --stage:#f4f4f5;
+    --fill:#f2f2f4;
+    --accent:#e8663a;
+    --accent-soft:#fbefe9;
+    --shadow:0 3px 14px rgba(17,18,20,.10), 0 1px 2px rgba(17,18,20,.05);
+    --text:var(--ink);
+    --surface:var(--paper);
+    --surface-2:var(--fill);
+    --bg:var(--stage);
+    --border:var(--line);
+    /* 深色板块（hero / 推广位插画）不随主题翻转，单独一组 */
+    --hero-bg:#111214;
+    --hero-fg:#ffffff;
+  }
+  html[data-theme="dark"]{
+    --paper:#15181d;
+    --ink:#f4f5f7;
+    --ink-2:#a8adb6;
+    --ink-3:#6d747e;
+    --line:#2a2e35;
+    --stage:#0c0e12;
+    --fill:#1d2128;
+    --accent:#f0784a;
+    --accent-soft:#2b1c16;
+    --shadow:0 4px 18px rgba(0,0,0,.45), 0 1px 2px rgba(0,0,0,.6);
+    --hero-bg:#1a1e25;
+    --hero-fg:#f4f5f7;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{min-height:100%}
+  body{
+    margin:0;
+    font-family:var(--font);
+    color:var(--text);
+    background:var(--bg);
+    -webkit-font-smoothing:antialiased;
+    transition:background .25s ease,color .25s ease;
+  }
+  button,input,select{font-family:inherit}
+  button{cursor:pointer}
+
+  /* ---------- 顶栏 ---------- */
+  .topbar{
+    position:sticky;top:0;z-index:40;
+    height:66px;
+    display:flex;align-items:center;gap:24px;
+    padding:0 clamp(18px,4vw,52px);
+    background:color-mix(in srgb, var(--surface) 88%, transparent);
+    backdrop-filter:saturate(160%) blur(18px);
+    -webkit-backdrop-filter:saturate(160%) blur(18px);
+    border-bottom:1px solid var(--border);
+  }
+  .brand{display:flex;align-items:center;gap:11px;flex:0 0 auto;text-decoration:none;color:inherit}
+  .brand__mark{
+    width:32px;height:32px;border-radius:9px;
+    background:var(--ink);color:var(--paper);
+    display:grid;place-items:center;
+    font-size:12px;font-weight:700;letter-spacing:-.04em;
+  }
+  .brand__name{font-size:17px;font-weight:600;letter-spacing:-.02em}
+  .brand__name span{font-weight:400;color:var(--ink-3);margin-left:8px;font-size:13px}
+  .search{position:relative;flex:1 1 auto;max-width:460px;margin:0 auto}
+  .search svg{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--ink-2)}
+  .search input{
+    width:100%;height:38px;
+    border:1px solid var(--border);
+    background:var(--surface-2);
+    color:var(--text);
+    border-radius:10px;
+    padding:0 36px 0 40px;
+    font-size:13.5px;outline:none;
+    transition:border-color .2s,background .2s;
+  }
+  .search input:focus{border-color:var(--ink);background:var(--surface)}
+  .search input::placeholder{color:var(--ink-3)}
+  .search__clear{
+    position:absolute;right:9px;top:50%;transform:translateY(-50%);
+    width:20px;height:20px;border:0;border-radius:50%;
+    background:var(--line);color:var(--ink-2);
+    display:none;place-items:center;font-size:13px;line-height:1;padding:0;
+  }
+  .search.has-value .search__clear{display:grid}
+  .top-actions{display:flex;align-items:center;gap:10px;flex:0 0 auto}
+  .icon-btn{
+    width:36px;height:36px;border-radius:9px;
+    border:1px solid var(--border);background:transparent;
+    color:var(--ink);display:grid;place-items:center;
+    transition:background .2s,transform .16s;
+  }
+  .icon-btn:hover{background:var(--surface-2)}
+  .icon-btn:active{transform:scale(.94)}
+  .avatar{
+    width:36px;height:36px;border-radius:9px;
+    background:var(--ink);color:var(--paper);
+    display:grid;place-items:center;font-size:12.5px;font-weight:600;
+  }
+
+  .wrap{max-width:1600px;margin:0 auto;padding:0 clamp(18px,5vw,72px)}
+
+  /* ---------- 推广位轮播：左大卡 + 右侧 2×2，自动切换 ---------- */
+  .promo{position:relative;margin:26px 0 30px}
+  .promo__viewport{overflow:hidden;border-radius:16px}
+  .promo__track{display:flex;transition:transform .55s cubic-bezier(.22,.9,.28,1)}
+  .promo__slide{
+    flex:0 0 100%;min-width:0;
+    display:grid;grid-template-columns:1.55fr 1fr;gap:12px;
+  }
+  .promo__lead{
+    position:relative;overflow:hidden;
+    min-height:252px;border-radius:16px;
+    background:var(--hero-bg);color:var(--hero-fg);
+    display:flex;align-items:center;justify-content:space-between;gap:18px;
+    padding:26px 28px;
+  }
+  .promo__lead::after{
+    content:"";position:absolute;right:-70px;bottom:-110px;
+    width:330px;height:330px;border-radius:50%;pointer-events:none;
+    background:radial-gradient(circle,rgba(232,102,58,.26),transparent 66%);
+  }
+  .promo__lead-copy{position:relative;z-index:1;max-width:64%}
+  .promo__kicker{
+    display:inline-block;font-family:var(--mono);font-size:9.5px;letter-spacing:.14em;
+    text-transform:uppercase;color:rgba(255,255,255,.55);margin-bottom:14px;
+  }
+  .promo__kicker::before{
+    content:"";display:inline-block;width:6px;height:6px;border-radius:50%;
+    background:var(--accent);margin-right:7px;vertical-align:middle;
+  }
+  .promo__lead h3{margin:0 0 10px;font-size:26px;font-weight:600;letter-spacing:-.02em}
+  .promo__lead p{margin:0 0 20px;font-size:12.5px;line-height:1.7;color:rgba(255,255,255,.66)}
+  .promo__lead-btn{
+    appearance:none;border:0;background:var(--accent);color:#fff;
+    border-radius:8px;padding:9px 17px;font-size:12.5px;font-weight:600;
+    transition:transform .15s,opacity .2s;
+  }
+  .promo__lead-btn:hover{transform:translateY(-1px)}
+  .promo__lead-btn:active{transform:scale(.96)}
+  .promo__lead-art{
+    position:relative;z-index:1;flex:0 0 auto;
+    width:104px;height:104px;border-radius:22px;
+    background:rgba(255,255,255,.10);border:1px solid rgba(255,255,255,.14);
+    display:grid;place-items:center;color:var(--hero-fg);
+    box-shadow:0 18px 40px -20px rgba(0,0,0,.6);
+  }
+  .promo__lead-art svg{width:48px;height:48px}
+  .promo__grid{display:grid;grid-template-rows:repeat(4,minmax(0,1fr));gap:12px}
+  .promo__mini{
+    display:flex;align-items:center;gap:10px;min-width:0;
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:12px;padding:9px 12px;box-shadow:var(--shadow);
+    cursor:pointer;
+  }
+  .promo__mini .picon{width:34px;height:34px;border-radius:8px}
+  .promo__mini .picon svg{width:18px;height:18px}
+  .promo__mini-copy{flex:1;min-width:0}
+  .promo__mini-copy b{display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .promo__mini-copy span{display:block;margin-top:3px;font-size:10px;color:var(--ink-3);font-family:var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .promo__mini-btn{
+    appearance:none;flex:0 0 auto;
+    border:1px solid var(--ink);background:var(--ink);color:var(--paper);
+    border-radius:7px;padding:5px 10px;font-size:10.5px;font-weight:500;
+  }
+  .promo__mini-btn.is-on{background:transparent;border-color:var(--border);color:var(--ink-3)}
+  .promo__dots{display:flex;justify-content:center;gap:7px;margin-top:13px}
+  .promo__dot{
+    width:6px;height:6px;border-radius:8px;border:0;padding:0;
+    background:var(--ink-3);opacity:.45;transition:width .3s,opacity .3s,background .3s;
+  }
+  .promo__dot.is-on{width:18px;background:var(--accent);opacity:1}
+  .promo__fine{
+    text-align:right;margin-top:6px;
+    font-family:var(--mono);font-size:9.5px;color:var(--ink-3);
+  }
+  .promo__fine span+span::before{content:" · ";margin:0 5px;color:var(--line)}
+
+  /* ---------- 布局 ---------- */
+  .layout{display:grid;grid-template-columns:198px minmax(0,1fr);gap:34px;padding-bottom:64px}
+  .sidebar{position:sticky;top:90px;align-self:start}
+  .side-title{
+    font-family:var(--mono);font-size:10px;letter-spacing:.16em;
+    text-transform:uppercase;color:var(--ink-3);margin:2px 0 12px;
+  }
+  .cats{display:flex;flex-direction:column;gap:2px}
+  .cat{
+    appearance:none;border:0;background:transparent;color:var(--ink-2);
+    display:flex;align-items:center;gap:10px;
+    width:100%;padding:9px 12px;border-radius:9px;
+    font-size:14px;text-align:left;
+    transition:background .18s,color .18s;
+  }
+  .cat:hover{background:var(--surface-2);color:var(--text)}
+  .cat.is-on{background:var(--ink);color:var(--paper);font-weight:500}
+  .cat__num{margin-left:auto;font-family:var(--mono);font-size:10.5px;color:var(--ink-3)}
+  .cat.is-on .cat__num{color:rgba(255,255,255,.6)}
+  .side-card{
+    margin-top:26px;padding-top:18px;border-top:1px solid var(--border);
+  }
+  .side-card h4{margin:0 0 6px;font-size:13.5px;font-weight:600}
+  .side-card p{margin:0 0 11px;font-size:12px;line-height:1.6;color:var(--ink-3)}
+  .side-card__btn{
+    appearance:none;border:0;background:transparent;padding:0;
+    color:var(--accent);font-size:12px;font-weight:600;
+  }
+
+  .toolbar{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:0 0 18px}
+  .toolbar h2{margin:0;font-size:21px;font-weight:500;letter-spacing:-.02em}
+  .toolbar p{margin:5px 0 0;font-size:11.5px;color:var(--ink-3);font-family:var(--mono)}
+  .sort{display:flex;align-items:center;gap:9px;font-size:12px;color:var(--ink-3)}
+  .sort select{
+    appearance:none;
+    border:0;border-bottom:1px solid var(--border);
+    background:var(--bg);color:var(--text);
+    border-radius:0;padding:6px 22px 6px 2px;font-size:12.5px;outline:none;
+    background-image:linear-gradient(45deg,transparent 50%,var(--ink-2) 50%),linear-gradient(135deg,var(--ink-2) 50%,transparent 50%);
+    background-position:calc(100% - 11px) 52%,calc(100% - 6px) 52%;
+    background-size:5px 5px,5px 5px;background-repeat:no-repeat;
+  }
+
+  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+  .card{
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:14px;padding:16px;
+    display:flex;flex-direction:column;min-height:204px;
+    box-shadow:var(--shadow);
+    cursor:pointer;
+    transition:transform .2s cubic-bezier(.2,.8,.3,1),border-color .2s;
+  }
+  .card:hover{transform:translateY(-2px);border-color:var(--ink-3)}
+  .card:active{transform:translateY(0) scale(.995)}
+  .card__top{display:flex;align-items:center;gap:11px;margin-bottom:12px}
+  .picon{
+    width:44px;height:44px;border-radius:10px;flex:0 0 auto;
+    background:var(--surface-2);color:var(--ink);
+    display:grid;place-items:center;
+  }
+  .picon--accent{background:var(--accent-soft);color:var(--accent)}
+  .picon svg{width:23px;height:23px}
+  .card__id{min-width:0}
+  .card__id h3{
+    margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  }
+  .card__id span{display:block;margin-top:4px;font-size:10.5px;color:var(--ink-3);font-family:var(--mono)}
+  .card__desc{
+    margin:0;font-size:12.5px;line-height:1.65;color:var(--ink-2);
+    display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+    min-height:41px;
+  }
+  .card__tags{display:flex;gap:6px;margin:11px 0 14px;flex-wrap:wrap}
+  .card__tags span{
+    font-size:10px;line-height:1;padding:5px 8px;border-radius:6px;
+    background:var(--surface-2);color:var(--ink-2);
+  }
+  .card__tags .badge-new{background:var(--accent-soft);color:var(--accent);font-weight:600;letter-spacing:.04em}
+  .card__foot{
+    margin-top:auto;padding-top:12px;border-top:1px solid var(--border);
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+  }
+  .rating{display:flex;align-items:center;gap:4px;font-size:10.5px;color:var(--ink-3);white-space:nowrap;font-family:var(--mono)}
+  .rating .star{color:var(--accent);font-size:12px}
+  .rating b{color:var(--text);font-size:11px;font-weight:600}
+  .rating .dot{opacity:.5;margin:0 1px}
+  .get{
+    appearance:none;border:1px solid var(--ink);
+    background:var(--ink);color:var(--paper);
+    border-radius:8px;padding:6px 14px;
+    font-size:12px;font-weight:500;
+    transition:background .2s,border-color .2s,transform .15s;
+    flex:0 0 auto;
+  }
+  .get:hover{background:var(--accent);border-color:var(--accent)}
+  .get:active{transform:scale(.95)}
+  .get.is-on{background:transparent;border-color:var(--border);color:var(--ink-2)}
+
+  .empty{grid-column:1/-1;text-align:center;padding:68px 20px;color:var(--ink-3);font-size:13px}
+  .empty b{display:block;color:var(--text);font-size:16px;font-weight:600;margin-bottom:8px}
+
+  /* ---------- 详情弹层 ---------- */
+  .modal-wrap{
+    position:fixed;inset:0;z-index:60;
+    background:rgba(10,12,16,.62);
+    backdrop-filter:blur(3px);
+    display:flex;align-items:center;justify-content:center;
+    padding:24px;
+    opacity:0;pointer-events:none;transition:opacity .24s ease;
+  }
+  .modal-wrap.is-show{opacity:1;pointer-events:auto}
+  .modal{
+    width:min(700px,100%);max-height:min(88vh,880px);overflow-y:auto;
+    background:var(--surface);border:1px solid var(--border);
+    border-radius:18px;padding:28px;
+    transform:translateY(14px) scale(.99);
+    transition:transform .3s cubic-bezier(.2,.85,.3,1);
+    box-shadow:0 30px 70px -28px rgba(0,0,0,.6);
+  }
+  .modal-wrap.is-show .modal{transform:none}
+  .modal::-webkit-scrollbar{width:8px}
+  .modal::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+  .m-head{display:flex;align-items:flex-start;gap:15px}
+  .m-head .picon{width:62px;height:62px;border-radius:14px}
+  .m-head .picon svg{width:30px;height:30px}
+  .m-title{flex:1;min-width:0}
+  .m-title h3{margin:0;font-size:20px;font-weight:600;letter-spacing:-.02em}
+  .m-title p{margin:6px 0 0;font-size:11px;color:var(--ink-3);font-family:var(--mono)}
+  .m-install{
+    appearance:none;border:0;border-radius:9px;
+    background:var(--accent);color:#fff;font-size:13px;font-weight:600;
+    padding:10px 20px;flex:0 0 auto;
+    transition:transform .15s,opacity .2s;
+  }
+  .m-install:hover{transform:translateY(-1px)}
+  .m-install:active{transform:scale(.96)}
+  .m-install.is-on{background:var(--surface-2);color:var(--ink-2)}
+  .m-close{
+    appearance:none;border:1px solid var(--border);background:transparent;
+    color:var(--ink-2);width:30px;height:30px;border-radius:8px;
+    font-size:17px;line-height:1;display:grid;place-items:center;padding:0;
+    flex:0 0 auto;
+  }
+  .m-stats{
+    display:grid;grid-template-columns:repeat(4,1fr);gap:10px;
+    margin:22px 0;padding:15px 0;
+    border-top:1px solid var(--border);border-bottom:1px solid var(--border);
+  }
+  .m-stat b{display:block;font-size:16px;font-weight:600;letter-spacing:-.02em;font-family:var(--mono)}
+  .m-stat span{display:block;margin-top:5px;font-size:10.5px;color:var(--ink-3)}
+  .m-sec{margin-top:20px}
+  .m-sec h4{margin:0 0 9px;font-size:13.5px;font-weight:600}
+  .m-sec p{margin:0;font-size:12.8px;line-height:1.8;color:var(--ink-2)}
+  .shots{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:11px}
+  .shot{
+    height:112px;border-radius:10px;position:relative;overflow:hidden;
+    border:1px solid var(--border);background:var(--surface-2);
+  }
+  .shot::before,.shot::after{content:"";position:absolute;left:12px;height:5px;border-radius:5px;background:var(--line)}
+  .shot::before{top:14px;width:52%}
+  .shot::after{top:27px;width:34%}
+  .shot i{position:absolute;left:12px;right:12px;bottom:14px;height:48px;border-radius:7px;background:var(--surface);border:1px solid var(--border)}
+  .feats{display:flex;flex-wrap:wrap;gap:7px;margin-top:11px}
+  .feats span{
+    font-size:11.5px;padding:6px 10px;border-radius:7px;
+    background:var(--surface-2);color:var(--ink-2);
+  }
+  .m-footnote{margin-top:22px;font-family:var(--mono);font-size:10px;color:var(--ink-3);text-align:center;letter-spacing:.06em}
+
+  /* ---------- Toast ---------- */
+  .toast{
+    position:fixed;left:50%;bottom:32px;z-index:80;
+    transform:translate(-50%,12px);
+    background:var(--ink);color:var(--paper);
+    border:1px solid var(--border);
+    padding:10px 18px;border-radius:9px;
+    font-size:12.5px;white-space:nowrap;
+    opacity:0;pointer-events:none;
+    transition:opacity .24s,transform .28s cubic-bezier(.2,.85,.3,1);
+    box-shadow:0 12px 28px -14px rgba(0,0,0,.5);
+  }
+  .toast.is-show{opacity:1;transform:translate(-50%,0)}
+
+  @media (max-width:860px){
+    .promo__slide{grid-template-columns:1fr}
+    .promo__lead{min-height:188px}
+    .promo__grid{grid-template-columns:1fr 1fr;grid-template-rows:repeat(2,minmax(0,1fr))}
+    .layout{grid-template-columns:minmax(0,1fr);gap:22px}
+    .sidebar{position:static}
+    .cats{flex-direction:row;flex-wrap:wrap;gap:6px}
+    .cat{width:auto;padding:8px 12px;border:1px solid var(--border);background:var(--surface)}
+    .cat__num{display:none}
+    .side-card{display:none}
+  }
+  @media (max-width:560px){
+    .brand__name span{display:none}
+    .topbar{gap:10px;padding:0 14px}
+    .search{max-width:none}
+    .avatar{display:none}
+    .wrap{padding:0 14px}
+    .promo__lead{padding:20px 18px}
+    .promo__lead-copy{max-width:70%}
+    .promo__lead h3{font-size:22px}
+    .promo__lead-art{width:72px;height:72px;border-radius:16px}
+    .promo__lead-art svg{width:34px;height:34px}
+    .promo__grid{gap:8px}
+    .promo__mini{padding:8px}
+    .promo__mini-btn{display:none}
+    .m-stats{grid-template-columns:repeat(2,1fr)}
+    .shots{grid-template-columns:1fr}
+    .m-head{flex-wrap:wrap}
+    .m-install{order:4;width:100%}
+    .promo__mini-copy span{display:none}
+    .promo__fine{text-align:left}
+  }
+
+  /* ---------- App 内嵌模式（?app=1） ----------
+     进 App 后不另起原生标题栏，直接把返回键塞进页面自己的顶栏，
+     这样只有一条 bar，搜索框也不用来回挪。 */
+  body.is-app .topbar{gap:12px;padding:0 14px;height:60px}
+  body.is-app .app-back{
+    appearance:none;flex:0 0 auto;
+    width:34px;height:34px;border-radius:999px;
+    border:1px solid var(--border);background:transparent;
+    color:var(--text);font-size:15px;line-height:1;
+    display:grid;place-items:center;padding:0;
+  }
+  body.is-app .app-back:active{background:var(--surface-2)}
+  body.is-app .brand__name span{display:none}
+  body.is-app .search{max-width:none}
+  body.is-app .toast{bottom:26px}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <a class="brand" href="#">
+    <span class="brand__mark">UH</span>
+    <span class="brand__name">UniHub<span>插件库</span></span>
+  </a>
+  <div class="search" id="searchBox">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 4.4 4.4"/></svg>
+    <input id="searchInput" type="search" placeholder="搜索插件、功能或开发者" autocomplete="off" spellcheck="false">
+    <button class="search__clear" id="searchClear" aria-label="清空搜索">×</button>
+  </div>
+  <div class="top-actions">
+    <button class="icon-btn" id="themeBtn" aria-label="切换主题">
+      <svg id="themeIcon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5 8.6 8.6 0 1 0 20.5 14.2Z"/></svg>
+    </button>
+    <div class="avatar" title="测试同学">测</div>
+  </div>
+</header>
+
+<div class="wrap">
+  <section class="promo">
+    <div class="promo__viewport"><div class="promo__track" id="promoTrack"></div></div>
+    <div class="promo__dots" id="promoDots"></div>
+    <div class="promo__fine"><span>我们推荐的扩展</span><span>有歧义？联系我们或开发者</span></div>
+  </section>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <p class="side-title">浏览</p>
+      <nav class="cats" id="cats"></nav>
+      <div class="side-card">
+        <h4>开发插件？</h4>
+        <p>用 UniHub Plugin SDK，把你的想法带给全校同学。</p>
+        <button class="side-card__btn" id="devBtn">开发者文档 →</button>
+      </div>
+    </aside>
+
+    <main>
+      <div class="toolbar">
+        <div>
+          <h2 id="listTitle">全部插件</h2>
+          <p id="listCount">共 0 个插件</p>
+        </div>
+        <label class="sort">
+          <span>排序</span>
+          <select id="sortSel">
+            <option value="recommend">推荐</option>
+            <option value="rating">评分最高</option>
+            <option value="users">用户最多</option>
+            <option value="new">最新上架</option>
+          </select>
+        </label>
+      </div>
+      <div class="grid" id="grid"></div>
+    </main>
+  </div>
+</div>
+
+<div class="modal-wrap" id="modalWrap">
+  <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ---------------- 数据 ---------------- */
+const PLUGINS = [
+  {id:'timetable', name:'课程表 Pro', dev:'UniHub 官方', cat:'学习效率', icon:'course', tone:'accent', rating:4.9, reviews:12480, users:186000, date:'2026-05-12', featured:true, tags:['课表同步','考试提醒'], desc:'自动同步教务系统课表，支持周视图、考试周提醒与教室导航，换学期不用手动重录。'},
+  {id:'water', name:'饮水助手', dev:'校园服务组', cat:'校园生活', icon:'water', tone:'ink', rating:4.7, reviews:8932, users:124000, date:'2026-03-08', featured:true, tags:['扫码取水','余额提醒'], desc:'扫码取水、余额不足自动提醒，还能看到每台饮水机的滤芯更换时间。'},
+  {id:'library', name:'图书馆占座', dev:'图管会技术部', cat:'学习效率', icon:'book', tone:'ink', rating:4.8, reviews:6215, users:98000, date:'2026-06-21', featured:true, new:true, tags:['空位查询','预约'], desc:'实时查看各楼层自习室空位，一键预约靠窗座，离座超时会自动释放。'},
+  {id:'express', name:'快递驿站', dev:'菜鸟校园', cat:'实用工具', icon:'package', tone:'ink', rating:4.6, reviews:15204, users:210000, date:'2025-11-03', tags:['到件提醒','取件码'], desc:'到件第一时间推送，取件码集中展示，支持一次查询多个手机号。'},
+  {id:'card', name:'校园卡余额', dev:'UniHub 官方', cat:'校园生活', icon:'card', tone:'ink', rating:4.9, reviews:20116, users:305000, date:'2025-09-18', featured:true, tags:['消费记录','在线充值'], desc:'食堂消费流水、余额不足提醒与在线充值，月度支出自动归类。'},
+  {id:'laundry', name:'洗衣房', dev:'校园服务组', cat:'校园生活', icon:'wash', tone:'ink', rating:4.5, reviews:5430, users:76000, date:'2026-01-26', tags:['设备状态','远程通知'], desc:'查看洗衣机空闲状态，扫码启动，洗好会推送消息，不用守在楼道里等。'},
+  {id:'classroom', name:'空教室查询', dev:'教务助手', cat:'学习效率', icon:'door', tone:'ink', rating:4.7, reviews:3882, users:52000, date:'2026-04-14', tags:['自习','地图导航'], desc:'按教学楼与时段筛选空教室，显示容量和插座情况，点一下直接导航过去。'},
+  {id:'bus', name:'校车时刻表', dev:'后勤车队', cat:'实用工具', icon:'bus', tone:'ink', rating:4.4, reviews:2190, users:31000, date:'2025-12-07', tags:['实时位置','末班车'], desc:'校区班车实时位置与到站预测，末班车前 20 分钟提醒你别错过。'},
+  {id:'grades', name:'成绩查询', dev:'教务助手', cat:'学习效率', icon:'chart', tone:'ink', rating:4.6, reviews:9761, users:143000, date:'2026-02-11', tags:['成绩推送','绩点计算'], desc:'成绩发布第一时间推送，自动算 GPA 和专业排名变化，不用反复刷教务网。'},
+  {id:'bookmarket', name:'二手书市', dev:'学生开源组', cat:'社交娱乐', icon:'tag', tone:'ink', rating:4.8, reviews:7344, users:112000, date:'2026-05-30', tags:['教材交易','ISBN 识别'], desc:'校内教材与考研资料交易，扫码识别 ISBN 自动带出书名和参考价。'},
+  {id:'canteen', name:'食堂点餐', dev:'饮食服务中心', cat:'校园生活', icon:'food', tone:'ink', rating:4.5, reviews:11028, users:168000, date:'2026-03-19', tags:['提前点餐','到窗即取'], desc:'路上就把饭点好，到窗口直接拿，支持口味备注与营养信息查看。'},
+  {id:'cet', name:'四六级倒计时', dev:'英语协会', cat:'学习效率', icon:'clock', tone:'ink', rating:4.9, reviews:4506, users:67000, date:'2026-06-02', new:true, tags:['倒计时','每日单词'], desc:'考试倒计时、每日五词与历年真题推送，支持把目标分数写在锁屏小组件上。'},
+  {id:'campusmap', name:'校园地图', dev:'UniHub 官方', cat:'实用工具', icon:'map', tone:'ink', rating:4.7, reviews:6890, users:94000, date:'2026-04-28', tags:['校内导航','地点收藏'], desc:'完整校内地图与建筑索引，支持 AR 找路，新生报到第一天也不会迷路。'},
+  {id:'checkin', name:'打卡签到', dev:'体育部', cat:'校园生活', icon:'check', tone:'ink', rating:4.3, reviews:3127, users:48000, date:'2025-10-22', tags:['晨跑','积分兑换'], desc:'晨跑与早八打卡，连续签到攒积分，可以换洗衣券和打印额度。'},
+  {id:'network', name:'校园网续费', dev:'网络中心', cat:'实用工具', icon:'wifi', tone:'ink', rating:4.2, reviews:13455, users:198000, date:'2025-08-15', tags:['一键续费','断网重连'], desc:'一键续费与流量查询，掉线自动重连，宿舍开黑再也不怕突然断网。'}
+];
+
+const CATS = ['全部','精选','校园生活','学习效率','实用工具','社交娱乐'];
+const ICONS = {
+  course:'<path d="M12 4 2.8 8.6 12 13.2l9.2-4.6L12 4Z"/><path d="M6.5 11v4.3c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V11"/><path d="M20.5 9v5"/>',
+  water:'<path d="M12 3s6 6.6 6 10.5A6 6 0 0 1 6 13.5C6 9.6 12 3 12 3Z"/>',
+  book:'<path d="M4 5.5h6a3 3 0 0 1 3 3V20a3 3 0 0 0-3-3H4V5.5Z"/><path d="M20 5.5h-4a3 3 0 0 0-3 3V20a3 3 0 0 1 3-3h4V5.5Z"/>',
+  package:'<path d="M4 8.2 12 4l8 4.2v7.6L12 20l-8-4.2V8.2Z"/><path d="M4 8.2 12 12.5l8-4.3M12 12.5V20"/>',
+  card:'<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
+  wash:'<rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="13" r="4.2"/><path d="M7.5 6.8h.01M10.5 6.8h.01"/>',
+  wifi:'<path d="M3.5 9a14 14 0 0 1 17 0"/><path d="M6.8 12.6a9 9 0 0 1 10.4 0"/><path d="M10 16a4.3 4.3 0 0 1 4 0"/><circle cx="12" cy="19.4" r="1" fill="currentColor" stroke="none"/>',
+  door:'<path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5V21"/><path d="M3.5 21h17"/><circle cx="15.5" cy="12" r="1" fill="currentColor" stroke="none"/>',
+  bus:'<rect x="4" y="4" width="16" height="13" rx="2.5"/><path d="M4 11h16M7 17v2.5M17 17v2.5"/><circle cx="8" cy="14" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="14" r="1" fill="currentColor" stroke="none"/>',
+  chart:'<path d="M4 20V10M10 20V4M16 20v-7M2.5 20h19"/>',
+  tag:'<path d="M12 3H5a2 2 0 0 0-2 2v7l9 9 9-9-9-9Z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
+  food:'<path d="M6 3v7a2.5 2.5 0 0 0 5 0V3M8.5 3v18"/><path d="M16 3c2 1 3 3.5 3 6.5h-3V3ZM17 9.5V21"/>',
+  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
+  map:'<path d="M9 4 3.5 6.2v13.3L9 17.3l6 2.2 5.5-2.2V4L15 6.2 9 4Z"/><path d="M9 4v13.3M15 6.2v13.3"/>',
+  check:'<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.6 2.6L16.5 9"/>'
+};
+
+function iconSvg(key){
+  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="23" height="23">' + (ICONS[key] || ICONS.tag) + '</svg>';
+}
+function fmt(n){ return n >= 10000 ? (n/10000).toFixed(1).replace(/\.0$/,'') + '万' : String(n); }
+
+/* ---------------- 状态 ---------------- */
+let activeCat = '全部';
+let query = '';
+let sortBy = 'recommend';
+let toastTimer;
+let currentDetail = null;
+const installed = new Set(loadInstalled());
+
+function loadInstalled(){
+  try { return JSON.parse(localStorage.getItem('uh-installed') || '[]'); }
+  catch (e) { return []; }
+}
+function saveInstalled(){
+  try { localStorage.setItem('uh-installed', JSON.stringify([...installed])); }
+  catch (e) {}
+}
+function toast(msg){
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.classList.add('is-show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('is-show'), 1900);
+}
+
+/* ---------------- 渲染 ---------------- */
+const grid = document.getElementById('grid');
+const catsBox = document.getElementById('cats');
+const listTitle = document.getElementById('listTitle');
+const listCount = document.getElementById('listCount');
+
+function catCount(cat){
+  if (cat === '全部') return PLUGINS.length;
+  if (cat === '精选') return PLUGINS.filter(p => p.featured).length;
+  return PLUGINS.filter(p => p.cat === cat).length;
+}
+function renderCats(){
+  catsBox.innerHTML = CATS.map(c =>
+    '<button class="cat' + (c === activeCat ? ' is-on' : '') + '" data-cat="' + c + '">' +
+      '<span>' + c + '</span><span class="cat__num">' + catCount(c) + '</span>' +
+    '</button>'
+  ).join('');
+}
+function visiblePlugins(){
+  const q = query.trim().toLowerCase();
+  let list = PLUGINS.filter(p => {
+    const catOk = activeCat === '全部' || (activeCat === '精选' ? p.featured : p.cat === activeCat);
+    if (!catOk) return false;
+    if (!q) return true;
+    return (p.name + p.dev + p.desc + p.cat + p.tags.join('')).toLowerCase().indexOf(q) !== -1;
+  });
+  if (sortBy === 'rating') list = list.slice().sort((a,b) => b.rating - a.rating);
+  if (sortBy === 'users') list = list.slice().sort((a,b) => b.users - a.users);
+  if (sortBy === 'new') list = list.slice().sort((a,b) => b.date.localeCompare(a.date));
+  return list;
+}
+function cardHtml(p){
+  const on = installed.has(p.id);
+  const tags = p.tags.map(t => '<span>' + t + '</span>').join('');
+  const newTag = p.new ? '<span class="badge-new">NEW</span>' : '';
+  return '<article class="card" data-id="' + p.id + '">' +
+    '<div class="card__top">' +
+      '<div class="picon' + (p.tone === 'accent' ? ' picon--accent' : '') + '">' + iconSvg(p.icon) + '</div>' +
+      '<div class="card__id"><h3>' + p.name + '</h3><span>' + p.dev + '</span></div>' +
+    '</div>' +
+    '<p class="card__desc">' + p.desc + '</p>' +
+    '<div class="card__tags">' + tags + newTag + '</div>' +
+    '<div class="card__foot">' +
+      '<div class="rating"><span class="star">★</span><b>' + p.rating.toFixed(1) + '</b>' +
+        '<span>(' + fmt(p.reviews) + ')</span><span class="dot">·</span><span>' + fmt(p.users) + '人</span></div>' +
+      '<button class="get' + (on ? ' is-on' : '') + '" data-id="' + p.id + '">' + (on ? '已安装' : '获取') + '</button>' +
+    '</div>' +
+  '</article>';
+}
+function render(){
+  renderCats();
+  listTitle.textContent = activeCat === '精选' ? '精选插件' : activeCat === '全部' ? '全部插件' : activeCat;
+  const list = visiblePlugins();
+  listCount.textContent = '共 ' + list.length + ' 个插件' + (query ? ' · 搜索「' + query.trim() + '」' : '');
+  if (!list.length){
+    grid.innerHTML = '<div class="empty"><b>没有找到匹配的插件</b>换个关键词，或者切换到「全部」看看</div>';
+    return;
+  }
+  grid.innerHTML = list.map(cardHtml).join('');
+}
+function toggleInstall(id){
+  const p = PLUGINS.find(x => x.id === id);
+  if (!p) return;
+  if (installed.has(id)){
+    installed.delete(id);
+    toast('已移除「' + p.name + '」');
+  } else {
+    installed.add(id);
+    toast('已安装「' + p.name + '」');
+  }
+  saveInstalled();
+  render();
+  renderPromo();
+  if (currentDetail && currentDetail.id === id) updateDetailButton();
+}
+
+/* ---------------- 详情 ---------------- */
+const modalWrap = document.getElementById('modalWrap');
+const modal = document.getElementById('modal');
+
+function updateDetailButton(){
+  const btn = modal.querySelector('.m-install');
+  if (!btn || !currentDetail) return;
+  const on = installed.has(currentDetail.id);
+  btn.classList.toggle('is-on', on);
+  btn.textContent = on ? '已安装 · 点击移除' : '获取插件';
+}
+function openDetail(id){
+  const p = PLUGINS.find(x => x.id === id);
+  if (!p) return;
+  currentDetail = p;
+  const on = installed.has(p.id);
+  modal.innerHTML =
+    '<div class="m-head">' +
+      '<div class="picon' + (p.tone === 'accent' ? ' picon--accent' : '') + '">' + iconSvg(p.icon) + '</div>' +
+      '<div class="m-title"><h3>' + p.name + '</h3><p>' + p.dev + ' · ' + p.cat + '</p></div>' +
+      '<button class="m-install' + (on ? ' is-on' : '') + '">' + (on ? '已安装 · 点击移除' : '获取插件') + '</button>' +
+      '<button class="m-close" aria-label="关闭">×</button>' +
+    '</div>' +
+    '<div class="m-stats">' +
+      '<div class="m-stat"><b>' + p.rating.toFixed(1) + '</b><span>用户评分</span></div>' +
+      '<div class="m-stat"><b>' + fmt(p.reviews) + '</b><span>评价数</span></div>' +
+      '<div class="m-stat"><b>' + fmt(p.users) + '</b><span>使用者</span></div>' +
+      '<div class="m-stat"><b>' + p.date.slice(0,7).replace('-','.') + '</b><span>上架时间</span></div>' +
+    '</div>' +
+    '<div class="m-sec"><h4>关于这个插件</h4><p>' + p.desc + '插件已在 UniHub 官方仓库完成兼容性与隐私检查，安装后会出现在首页「快捷启动」里，可随时关闭或卸载。</p></div>' +
+    '<div class="m-sec"><h4>功能亮点</h4><div class="feats">' + p.tags.map(t => '<span>' + t + '</span>').join('') + '<span>离线可用</span><span>无需额外账号</span></div></div>' +
+    '<div class="m-sec"><h4>预览</h4><div class="shots"><div class="shot"><i></i></div><div class="shot"><i></i></div><div class="shot"><i></i></div></div></div>' +
+    '<p class="m-footnote">UNIHUB ADD-ONS · ' + p.id.toUpperCase() + '</p>';
+  modalWrap.classList.add('is-show');
+  modal.querySelector('.m-install').addEventListener('click', () => toggleInstall(p.id));
+  modal.querySelector('.m-close').addEventListener('click', closeDetail);
+}
+function closeDetail(){
+  modalWrap.classList.remove('is-show');
+  currentDetail = null;
+}
+modalWrap.addEventListener('click', e => { if (e.target === modalWrap) closeDetail(); });
+document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDetail(); });
+
+/* ---------------- 事件 ---------------- */
+catsBox.addEventListener('click', e => {
+  const b = e.target.closest('[data-cat]');
+  if (!b) return;
+  activeCat = b.dataset.cat;
+  render();
+});
+grid.addEventListener('click', e => {
+  const btn = e.target.closest('.get');
+  if (btn){ toggleInstall(btn.dataset.id); return; }
+  const card = e.target.closest('.card');
+  if (card) openDetail(card.dataset.id);
+});
+document.getElementById('sortSel').addEventListener('change', e => { sortBy = e.target.value; render(); });
+
+const searchBox = document.getElementById('searchBox');
+const searchInput = document.getElementById('searchInput');
+searchInput.addEventListener('input', () => {
+  query = searchInput.value;
+  searchBox.classList.toggle('has-value', !!query);
+  render();
+});
+document.getElementById('searchClear').addEventListener('click', () => {
+  searchInput.value = '';
+  query = '';
+  searchBox.classList.remove('has-value');
+  render();
+  searchInput.focus();
+});
+/* 开发者文档随包一起放进 assets（plugins-dev.html），所以这里保持普通相对跳转；
+   那边自带「← 返回插件库」链接，WebView 里来回走都不会离开 App。 */
+document.getElementById('devBtn').addEventListener('click', () => {
+  window.location.href = 'plugins-dev.html';
+});
+
+/* ---------------- 推广轮播 ---------------- */
+const PROMO_SLIDES = [
+  {
+    lead:'timetable', kicker:'UNIHUB 精选 · 效率', title:'课程表 Pro · 新学期版',
+    sub:'把一整学期的安排收进一张卡，考试周自动置顶，换教室会推送提醒。',
+    minis:['grades','library','canteen','cet']
+  },
+  {
+    lead:'campusmap', kicker:'UNIHUB 精选 · 探索', title:'实景校区 · 3D 地图',
+    sub:'拖动旋转、双指缩放，点楼层高亮。新生第一天也能找到教学楼。',
+    minis:['classroom','bus','express','card']
+  },
+  {
+    lead:'card', kicker:'UNIHUB 精选 · 生活', title:'校园卡余额',
+    sub:'食堂流水、余额提醒与在线充值，月度支出自动归类，不用再跑窗口。',
+    minis:['water','laundry','network','checkin']
+  },
+  {
+    lead:'library', kicker:'UNIHUB 精选 · 自习', title:'图书馆占座',
+    sub:'实时查看各楼层空位，一键预约靠窗座，离座超时自动释放。',
+    minis:['bookmarket','grades','cet','timetable']
+  }
+];
+const promoTrack = document.getElementById('promoTrack');
+const promoDots = document.getElementById('promoDots');
+let promoIndex = 0;
+let promoTimer = null;
+
+function promoLeadHtml(s){
+  const p = PLUGINS.find(x => x.id === s.lead);
+  return '<div class="promo__slide">' +
+    '<div class="promo__lead">' +
+      '<div class="promo__lead-copy">' +
+        '<span class="promo__kicker">' + s.kicker + '</span>' +
+        '<h3>' + s.title + '</h3><p>' + s.sub + '</p>' +
+        '<button class="promo__lead-btn" data-promo="' + p.id + '">获取插件 →</button>' +
+      '</div>' +
+      '<div class="promo__lead-art">' + iconSvg(p.icon) + '</div>' +
+    '</div>' +
+    '<div class="promo__grid">' +
+      s.minis.map(id => {
+        const m = PLUGINS.find(x => x.id === id);
+        const on = installed.has(id);
+        return '<div class="promo__mini" data-promo="' + m.id + '">' +
+          '<div class="picon' + (m.tone === 'accent' ? ' picon--accent' : '') + '">' + iconSvg(m.icon) + '</div>' +
+          '<div class="promo__mini-copy"><b>' + m.name + '</b><span>' + m.dev + '</span></div>' +
+          '<button class="promo__mini-btn' + (on ? ' is-on' : '') + '">' + (on ? '已装' : '获取') + '</button>' +
+        '</div>';
+      }).join('') +
+    '</div>' +
+  '</div>';
+}
+function renderPromo(){
+  promoTrack.innerHTML = PROMO_SLIDES.map(promoLeadHtml).join('');
+  promoDots.innerHTML = PROMO_SLIDES.map((s,i) =>
+    '<button class="promo__dot' + (i === 0 ? ' is-on' : '') + '" data-dot="' + i + '" aria-label="第' + (i+1) + '张"></button>'
+  ).join('');
+  goPromo(promoIndex);
+}
+function goPromo(i){
+  promoIndex = (i + PROMO_SLIDES.length) % PROMO_SLIDES.length;
+  promoTrack.style.transform = 'translateX(-' + (promoIndex * 100) + '%)';
+  [...promoDots.children].forEach((el,idx) => el.classList.toggle('is-on', idx === promoIndex));
+}
+function startPromo(){
+  stopPromo();
+  promoTimer = setInterval(() => goPromo(promoIndex + 1), 4500);
+}
+function stopPromo(){ if (promoTimer){ clearInterval(promoTimer); promoTimer = null; } }
+
+promoDots.addEventListener('click', e => {
+  const d = e.target.closest('[data-dot]');
+  if (!d) return;
+  goPromo(+d.dataset.dot);
+  startPromo();
+});
+document.querySelector('.promo').addEventListener('mouseenter', stopPromo);
+document.querySelector('.promo').addEventListener('mouseleave', startPromo);
+promoTrack.addEventListener('click', e => {
+  const el = e.target.closest('[data-promo]');
+  if (!el) return;
+  toggleInstall(el.dataset.promo);
+  startPromo();
+});
+
+/* ---------------- 主题 ---------------- */
+const themeBtn = document.getElementById('themeBtn');
+const themeIcon = document.getElementById('themeIcon');
+function applyTheme(t){
+  document.documentElement.dataset.theme = t;
+  themeIcon.innerHTML = t === 'dark'
+    ? '<circle cx="12" cy="12" r="4.2"/><path d="M12 2.8v2M12 19.2v2M2.8 12h2M19.2 12h2M5.5 5.5l1.4 1.4M17.1 17.1l1.4 1.4M18.5 5.5l-1.4 1.4M6.9 17.1l-1.4 1.4"/>'
+    : '<path d="M20.5 14.2A8.6 8.6 0 0 1 9.8 3.5 8.6 8.6 0 1 0 20.5 14.2Z"/>';
+  try { localStorage.setItem('uh-theme', t); } catch (e) {}
+}
+/* 主题来源优先级：URL 参数 ?dark=0|1（App 传进来的当前主题）> 上次手动切换的记忆 > 亮色。
+   在浏览器里直接打开时不带参数，行为和以前一样记在 localStorage 里。 */
+let savedTheme = 'light';
+try {
+  const qsTheme = new URLSearchParams(location.search).get('dark');
+  if (qsTheme === '1') savedTheme = 'dark';
+  else if (qsTheme === '0') savedTheme = 'light';
+  else savedTheme = localStorage.getItem('uh-theme') || 'light';
+} catch (e) {
+  savedTheme = 'light';
+}
+applyTheme(savedTheme);
+themeBtn.addEventListener('click', () => applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
+
+/* ---------------- 初始化 ---------------- */
+render();
+renderPromo();
+startPromo();
+
+/* ---------------- App 内嵌：注入返回键 ---------------- */
+(function mountAppBar(){
+  // 判据用「宿主有没有注入桥接对象」而不是只看 ?app=1：
+  // 从开发者文档页点「← 返回插件库」回来时是不带参数的，但桥接对象还在，
+  // 这样返回键不会莫名消失。
+  let bridged = !!(window.UniHubPlugins && window.UniHubPlugins.close);
+  let flag = '';
+  try { flag = new URLSearchParams(location.search).get('app') || ''; } catch (e) {}
+  if (!bridged && flag !== '1') return;
+  document.body.classList.add('is-app');
+  const bar = document.querySelector('.topbar');
+  if (!bar) return;
+  const back = document.createElement('button');
+  back.className = 'app-back';
+  back.type = 'button';
+  back.setAttribute('aria-label', '返回');
+  back.textContent = '←';
+  back.addEventListener('click', () => {
+    if (window.UniHubPlugins && window.UniHubPlugins.close) window.UniHubPlugins.close();
+    else if (window.history.length > 1) window.history.back();
+  });
+  bar.insertBefore(back, bar.firstChild);
+})();
+</script>
+</body>
+</html>

@@ -61,6 +61,14 @@ object AuthStore {
         }
     }
 
+    /**
+     * 改用户名。传空串等于恢复默认——[displayName] 会退回按邮箱前缀推导的昵称。
+     * 传进来的值先 trim，过长由调用方（输入框 16 字上限）拦。
+     */
+    fun setName(ctx: Context, name: String) {
+        sp(ctx).edit(commit = true) { putString(KEY_NAME, name.trim()) }
+    }
+
     fun signOut(ctx: Context) {
         sp(ctx).edit { clear() }
     }

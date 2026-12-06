@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>回归用例：课表被隐藏 + 前面有 12 列空壳表</title>
+<style>
+  body{font-family:sans-serif;margin:0;padding:16px}
+  table{border-collapse:collapse}
+  td{border:1px solid #ccc;padding:4px;font-size:12px}
+</style>
+</head>
+<body>
+<!--
+  复现用户截图里的「表格 10 张，选中第 2 张，12 列 × 3 行，有内容单元格 0 个」：
+  1. 前面先摆一张 12 列 × 3 行、全是空 <td> 的布局壳子（就是被误选的那张）；
+  2. 真正的课表放在 display:none 的容器里（点「查询」前页面的典型状态）。
+     innerText 遵循 CSS，对这种表返回空串；必须走 DOM 的 rawText 才读得到。
+  格子的行/列位置是真实的：节次在第 2 列（col 1），星期在第 3-9 列（col 2..8）。
+-->
+<table id="layout-shell" width="100%">
+  <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  <tr><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+</table>
+
+<div id="result" style="display:none">
+  <table id="kbtable" class="kbgrid">
+    <!-- r0 标题 -->
+    <tr><td colspan="9"><div class="title">2026-2027学年第1学期 李郎迅的课表</div></td></tr>
+    <!-- r1 表头 -->
+    <tr>
+      <td>时间段</td><td>节次</td>
+      <td>星期一</td><td>星期二</td><td>星期三</td><td>星期四</td><td>星期五</td><td>星期六</td><td>星期日</td>
+    </tr>
+    <!-- r2 上午 · 第 1 节；星期五 1-2 节（rowspan=2） -->
+    <tr>
+      <td rowspan="4">上午</td><td>1</td>
+      <td></td><td></td><td></td><td></td>
+      <td rowspan="2"><div class="kbcontent">移动互联网技术〇<br/>(1-2节)1-16周<br/>本部  第一实验楼机房C104<br/>杨沫(主讲)</div></td>
+      <td></td><td></td>
+    </tr>
+    <!-- r3 第 2 节 -->
+    <tr><td>2</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <!-- r4 第 3 节；星期三 3-4 节 -->
+    <tr>
+      <td>3</td>
+      <td></td><td></td>
+      <td><div class="kbcontent">【调】习近平新时代中国特色社会主义思想概论★<br/>(3-4节)1-12周<br/>本部 思源楼339-智慧教室<br/>赵宏(主讲)</div></td>
+      <td></td><td></td><td></td><td></td>
+    </tr>
+    <!-- r5 第 4 节 -->
+    <tr><td>4</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <!-- r6 下午 · 第 5 节；星期四 5-6 节（rowspan=2） -->
+    <tr>
+      <td rowspan="4">下午</td><td>5</td>
+      <td></td><td></td><td></td>
+      <td rowspan="2"><div class="kbcontent">单片机与嵌入式系统★<br/>(5-6节)1-6周,8-10周<br/>本部 第二实验楼-409-410软件工程实验室<br/>张康宁(主讲)</div></td>
+      <td></td><td></td><td></td>
+    </tr>
+    <!-- r7 第 6 节 -->
+    <tr><td>6</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <!-- r8 第 7 节 -->
+    <tr><td>7</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <!-- r9 第 8 节 -->
+    <tr><td>8</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <!-- r10 晚上 · 第 9 节；星期三 9-10 节（rowspan=2） -->
+    <tr>
+      <td rowspan="4">晚上</td><td>9</td>
+      <td></td><td></td>
+      <td rowspan="2"><div class="kbcontent">物联网架构与技术★<br/>(9-10节)1-8周<br/>本部 思源楼-107-智慧教室<br/>陆春吉(主讲)</div></td>
+      <td></td><td></td><td></td><td></td>
+    </tr>
+    <!-- r11 第 10 节 -->
+    <tr><td>10</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <!-- r12 第 11 节 -->
+    <tr><td>11</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+    <!-- r13 第 12 节 -->
+    <tr><td>12</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td></tr>
+  </table>
+</div>
+</body>
+</html>

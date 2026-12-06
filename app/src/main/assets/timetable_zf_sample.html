@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="7e6jJE7ML7B2otA6l6IxwZ">
+<head data-page-node-id="E0uR5TlgkdWfux3BqVIlVx">
+<meta charset="utf-8" data-page-node-id="gqPJi3oJCIHS8jBXDTd7MG"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" data-page-node-id="F2b7Y8ttfXEYhrWti6BrAJ"/>
+<title>个人课表查询</title>
+<style>
+  :root{{ --bg:#fff; --ink:#333; --ink2:#666; --line:#ddd; --brand:#0f74d8; --head:#eef4fb; }}
+  body.dark{{ --bg:#0d0f13; --ink:#e8eaee; --ink2:#9aa0a8; --line:#2a2e35; --brand:#3d8ee0; --head:#161b22; }}
+  *{{box-sizing:border-box}}
+  body{{margin:0;background:var(--bg);color:var(--ink);
+    font-family:-apple-system,"Noto Sans SC","PingFang SC",system-ui,sans-serif;font-size:13px}}
+  .bar{{background:var(--brand);color:#fff;padding:14px 16px;font-size:16px}}
+  .wrap{{padding:14px}}
+  .card{{border:1px solid var(--line);border-radius:6px;padding:12px;margin-bottom:12px}}
+  .row{{margin:8px 0;color:var(--ink2)}}
+  .val{{display:inline-block;min-width:150px;padding:5px 8px;border:1px solid var(--line);border-radius:4px;color:var(--ink)}}
+  .btn{{display:inline-block;background:var(--brand);color:#fff;border:0;border-radius:4px;padding:6px 14px}}
+  .tabs{{display:flex;gap:8px;margin:12px 0;color:var(--ink2)}}
+  .tabs span{{padding:6px 12px;border:1px solid var(--line);border-radius:4px}}
+  .tabs span.on{{background:#2f6fb0;color:#fff;border-color:#2f6fb0}}
+  .title{{text-align:center;padding:10px 0 6px;font-size:19px;color:var(--ink)}}
+  .legend{{display:flex;justify-content:space-between;font-size:11px;color:var(--ink2);padding:0 2px 8px}}
+  .note{{color:#c22;font-style:italic}}
+  table.kb{{width:100%;border-collapse:collapse;table-layout:fixed}}
+  table.kb td{{border:1px solid var(--line);padding:4px 3px;vertical-align:top;
+    font-size:10.5px;line-height:1.5;word-break:break-all}}
+  table.kb tr:first-child td{{text-align:center;color:var(--ink2)}}
+  table.kb td[colspan]{{text-align:left}}
+  .foot{{margin:18px 0 40px;font-size:11px;color:var(--ink2);text-align:center;
+    font-family:ui-monospace,Menlo,monospace}}
+</style>
+</head>
+<body data-page-node-id="mMraeYP5RRAqAFYAGFkeMH">
+<div class="bar" data-page-node-id="aLPYm0X94LW3y1o53BUS3G">个人课表查询</div>
+<div class="wrap" data-page-node-id="bVqmR32xryYfdJYBzEvPUH">
+  <div class="card" data-page-node-id="l3Wqjw1GODzvUBTuESU0BI">
+    <div class="row" data-page-node-id="BIGCvNJmLL20bZobKuZzTV">*学年　<span class="val" data-page-node-id="d6Sw3GGSCBDBsolnACWbxw">2026-2027</span></div>
+    <div class="row" data-page-node-id="lEvDNdK3gaNe77E3B2ErGz">*学期　<span class="val" data-page-node-id="wdp5flJg2VFjdIRlUCMAl2">1</span></div>
+    <div class="row" style="text-align:right" data-page-node-id="gjXlLnmYU7b4iDmFF4PXed"><button class="btn" data-page-node-id="WhD6gnVYYHORtRnNviZxQY">查询</button></div>
+  </div>
+
+  <div class="tabs" data-page-node-id="yLJP6q8b7EwBGtJl0aY365"><span data-page-node-id="ZGJpPJHgOmivAcBvdX1rq6">输出PDF</span><span class="on" data-page-node-id="2InxrSSviNEVNJaOoEUJ7v">表格</span><span data-page-node-id="sVDYbpArUumWuypHIybxZa">列表</span></div>
+
+  <div class="title" data-page-node-id="buxqUBnaU2QFGxGaGKED6D">李郎迅的课表</div>
+  <div class="legend" data-page-node-id="tCQwyC8VBfrX103vR1G3js">
+    <span data-page-node-id="rkardkDPato4k0YAQoJT86">★-理论 ☆-实验 〇-其他 ■-实践 ◆-上机</span>
+    <span class="note" data-page-node-id="6ezE9yHTUgLmYP8IEUwByK">注：红色斜体为待筛选，蓝色为已选上</span>
+  </div>
+
+<table id="kbgrid_table_0" class="kb" data-page-node-id="OhDBE1DBu8uWwiLfnoR39a">
+<tr data-page-node-id="HD9ZRAa2x8LkYpSURz6Dqf">
+<td colspan="9" data-page-node-id="pztM9a5saqU4pC8JL7MlnB">2026-2027学年第1学期<br data-page-node-id="HjITtaT0vD0J1HJAtw2fO2">李郎迅的课表<br data-page-node-id="u2oBAwJQQLeoLsXwNdxpu1">学号：24853148<br data-page-node-id="iuqRPtlmZOU2tFHAHhs8sz">★-理论☆-实验〇-其他■-实践◆-上机注：红色斜体为待筛选，蓝色为已选上</td>
+</tr>
+<tr data-page-node-id="yVTfWWqqUNAlF2UhXMNEQ6">
+<td data-page-node-id="tXrudBuajYtoVlPBM4rsr5">时间段</td>
+<td data-page-node-id="Lqs4xIP34WamULlGrBZrsG">节次</td>
+<td data-page-node-id="yIiHRHYiTjpZXBul35virA">星期一</td>
+<td data-page-node-id="HhWb5GQjrH0WKOLCFyBdfh">星期二</td>
+<td data-page-node-id="iPMvDTOJiqK1Yx4d1h5AN9">星期三</td>
+<td data-page-node-id="TAEe9ADGIfSNQhtSG0KYmy">星期四</td>
+<td data-page-node-id="qImGXM91b7A7HukdLkaJDg">星期五</td>
+<td data-page-node-id="hpkIBCTvGDPZ5s020oYhp7">星期六</td>
+<td data-page-node-id="4GBMaRhYvaBOjQ9KzvdH9L">星期日</td>
+</tr>
+<tr data-page-node-id="wwItS04pgkxIQpye1EPnwb">
+<td rowspan="4" data-page-node-id="RwkuSBD7oLeV6Mj3JWxJEM">上午</td>
+<td data-page-node-id="o4txisVPEYSPmMl68lqNCU">1</td>
+<td data-page-node-id="nlAtzrpYYvvY8DzHevAhpE">&nbsp;</td>
+<td data-page-node-id="6KvnstlDgmCcFf9Q21lxlG">&nbsp;</td>
+<td data-page-node-id="4x4O0n73oPx8smACDH49hc">&nbsp;</td>
+<td rowspan="2" data-page-node-id="KXVTXft1FE3Ge92mvn4EA2">移动互联网技术〇<br data-page-node-id="dLKtZt4W3ATMwXSX9VG3pF">(1-2节)1-16周<br data-page-node-id="8ETBJHKymY1G1xUa89sY6A">本部 第一实验楼机房C104<br data-page-node-id="SUZyK1ao9mjNSJTJFAOYgW">杨沫(主讲)</td>
+<td rowspan="2" data-page-node-id="YWDG0fQsbkMBMtWCTgnT9t">微机系统与接口技术★<br data-page-node-id="dECQ2lEKfruTHTppoE4nLv">(1-2节)1-9周<br data-page-node-id="l1YxvduxkoQqveyGH6jtfS">本部 思源楼-404<br data-page-node-id="ERDTT7uPgFwazBg1jJbnuB">孙俊卿(主讲)<br data-page-node-id="Yxh0agpfljXaDCGiCKh97P">微机系统与接口技术★<br data-page-node-id="DztF1q9mZRLDt7zwhyqNPW">(1-2节)10-12周<br data-page-node-id="6FoU8hHrwRdMJC7AfIaU2G">本部 第一实验楼机房C104<br data-page-node-id="1OV9AcSoT8pDOqnOm4pboC">孙俊卿(主讲)</td>
+<td data-page-node-id="GGfMHuos0iwtXm5wIe7GSN">&nbsp;</td>
+<td data-page-node-id="eCI3hGdqSRC07oJCsfCsfn">&nbsp;</td>
+</tr>
+<tr data-page-node-id="1lIDFiDWU7Av3G1ZBaYFbL">
+<td data-page-node-id="Lzqrpeai0qxYq81H4nntrN">2</td>
+<td data-page-node-id="EUkyKjP0P2EVpb9O9F7tcw">&nbsp;</td>
+<td data-page-node-id="HjMIAPODITy2pWw0bVI1ja">&nbsp;</td>
+<td data-page-node-id="CgtlCmnt4kS6Fo2EazvrVJ">&nbsp;</td>
+<td data-page-node-id="HYk2sWmkGH3z6M8YIJItZG">&nbsp;</td>
+<td data-page-node-id="mTMGTulYDdnRu77l0RdG9g">&nbsp;</td>
+</tr>
+<tr data-page-node-id="SSBGylQE1BcYZPFz3F0nDA">
+<td data-page-node-id="UcWUvtnQpdCcHaic8gcsUG">3</td>
+<td data-page-node-id="SwvCmc3lFoaUi0UyFUzh7B">&nbsp;</td>
+<td rowspan="2" data-page-node-id="kOyS9j9adntY8gBdKvPWM4">【调】习近平新时代中国特色社会主义思想概论★<br data-page-node-id="YbqHEFY6t4WaQqWQpCMT7Q">(3-4节)1-12周<br data-page-node-id="HONiL2UtWvfEo70cQA1t2V">本部 思源楼339-智慧教室<br data-page-node-id="Dsa8QOiu3RqktqxvHQGp3N">赵宏(主讲)</td>
+<td rowspan="2" data-page-node-id="3VYLw7tzWOUg9zKwbi4lXB">移动互联网技术〇<br data-page-node-id="CyDvCZDuORFuELSp1Hx53E">(3-4节)1-16周<br data-page-node-id="e6RJHJc6x9QrnGVAagpu4t">本部 第一实验楼机房C104<br data-page-node-id="HRqImoKH3LBwVNItoW0Q0o">杨沫(主讲)</td>
+<td rowspan="2" data-page-node-id="Sg5vO30K3m0VuayOaVDruF">【调】习近平新时代中国特色社会主义思想概论★<br data-page-node-id="4ZxYCltJ2wzytf2EyBCNGs">(3-4节)1-3周,5-12周<br data-page-node-id="ahttXsaWIqDjxXHNhupQTN">本部 思源楼339-智慧教室<br data-page-node-id="AFWrbVxbbWP1H6WuXwhV07">赵宏(主讲)</td>
+<td data-page-node-id="MaTDAHAD6E0dLa8xK5H2Mz">&nbsp;</td>
+<td data-page-node-id="mx9usHMBst69eZeD4QGxBn">&nbsp;</td>
+<td data-page-node-id="G7hJjKBYcHCbHziu5iY5Lo">&nbsp;</td>
+</tr>
+<tr data-page-node-id="2mxzsAxmDQbS9HVKNHFB3X">
+<td data-page-node-id="I9LKEQsMNG4fafWsPUBfZM">4</td>
+<td data-page-node-id="xbAOwO4d2oeNES1VhznZvT">&nbsp;</td>
+<td data-page-node-id="K7xyobANy7J7j0QCxYRG4t">&nbsp;</td>
+<td data-page-node-id="oCftpwB0JUmQDf67M7XTQ3">&nbsp;</td>
+<td data-page-node-id="tfRcE0SmXOiUVCzMrCtvyL">&nbsp;</td>
+</tr>
+<tr data-page-node-id="vEVBVqhNyuaYQWKFBSBHlt">
+<td rowspan="4" data-page-node-id="RD4hFE5VIetgPxXR2OpTK9">下午</td>
+<td data-page-node-id="OiegXrtYTwYbJHA0311LjS">5</td>
+<td rowspan="2" data-page-node-id="aEN3CJPfBaGG4eoO9IB8Rf">【调】单片机与嵌入式系统★<br data-page-node-id="sv9aeI8HDUOk8GrklvGTK3">(5-6节)1-15周(单)<br data-page-node-id="XjlU6kxbxnWU09MDY1WRDw">本部 第二实验楼 仿真实验室-108<br data-page-node-id="fOTg2UWmbNsq7qNzdywIQP">张康宁(主讲)</td>
+<td rowspan="2" data-page-node-id="HoPVFug3exC7qWuBvAovbP">【调】单片机与嵌入式系统★<br data-page-node-id="YLHD0vsHSmyrFAC0OfpCEN">(5-6节)1-6周,8-10周<br data-page-node-id="WQ3fqc08tnlYElaZ5EUnWP">本部 第二实验楼-409-410软件工程实验室<br data-page-node-id="28d5djRVVsRCZqkBovsEMH">张康宁(主讲)<br data-page-node-id="YFQjxOFSTxFW2UbODGwyOD">【调】单片机与嵌入式系统★<br data-page-node-id="aa92LJstS69ZHLzkRlaH6C">(5-6节)11-16周<br data-page-node-id="GJPF6TsD1811M2GGsnIol7">本部 第二实验楼 仿真实验室-108<br data-page-node-id="Mmk1dAscD1GTvD5KVg11dn">张康宁(主讲)</td>
+<td rowspan="2" data-page-node-id="bGRowLKSCaVTBsf0QilsvM">【调】单片机与嵌入式系统★<br data-page-node-id="nLuuAf24aOlJXS9lQhqnOM">(5-6节)1-16周<br data-page-node-id="ioASzl915EsozopyUfZGJh">本部 第二实验楼 仿真实验室-108<br data-page-node-id="0CauAmlNxtkECNEQBlU3B9">张康宁(主讲)</td>
+<td rowspan="2" data-page-node-id="SYhyW2DkpUwpvX1IeWUwD1">【调】计算机网络原理★<br data-page-node-id="z9RjWs57tDbZeqfZWuqrLA">(5-6节)1-8周,10-16周<br data-page-node-id="XP3LJmVRQlQWmDHmlUzt21">本部 思源楼-210-智慧教室<br data-page-node-id="TBNaFS8C0Qtxi4G87XjsGO">马旭峰(主讲)</td>
+<td rowspan="2" data-page-node-id="Me1GGs44LxZTKYr3nLh6ZW">物联网通信技术★<br data-page-node-id="Z3B96wiRDLvyY0Bf580SP3">(5-6节)1-12周<br data-page-node-id="wFutrn0s4G38GvHLApSHjj">本部 思源楼-110-智慧教室<br data-page-node-id="zn3E1BEk0U9zs2BBm9YnUp">张保俊(主讲)</td>
+<td data-page-node-id="Df6fbUnHPA7av1gerxhAWL">&nbsp;</td>
+<td data-page-node-id="QoyqPSHlmV45fxFzWdy56j">&nbsp;</td>
+</tr>
+<tr data-page-node-id="U2e3iZCxDCu9hi7gv66X0M">
+<td data-page-node-id="g29SxARNwGFNGeiBDqLsvu">6</td>
+<td data-page-node-id="Z5JSHFaQuCPYfO7x2fV7le">&nbsp;</td>
+<td data-page-node-id="WBQmNAgikx9fBtNURAPcE3">&nbsp;</td>
+</tr>
+<tr data-page-node-id="2nBhyItzYn2AeRnQ8JAc8B">
+<td data-page-node-id="JgLdP0dw8deoHN2Ie40u2F">7</td>
+<td rowspan="2" data-page-node-id="gbZ5sGvHu1Mye4TOgkdaaM">微机系统与接口技术★<br data-page-node-id="GwacVaWUFFnibwU11q7Ok2">(7-8节)1-9周<br data-page-node-id="XMqesw27KjQghT5Atw4pqt">本部 思源楼-430<br data-page-node-id="LkAmOsYHdA6aHhBOuwsXbO">孙俊卿(主讲)<br data-page-node-id="UqldIvDErORbAyhSAqbLDw">微机系统与接口技术★<br data-page-node-id="zsazZ1xLUAIBFun3tG9Ybn">(7-8节)10-12周<br data-page-node-id="hoULZk5ra4P4c9auWcTZnE">本部 第一实验楼-C207计算机基础实验室-4<br data-page-node-id="JvTYSxa8fsaPF4Hai9MwCk">孙俊卿(主讲)</td>
+<td data-page-node-id="8HxtHAEFqMsKbtobadtEQn">&nbsp;</td>
+<td rowspan="2" data-page-node-id="tDnwAuwkAj0DMFFSbz1yAE">物联网通信技术★<br data-page-node-id="wg3DCHDltMI9wwDsDga3dH">(7-8节)1-12周<br data-page-node-id="EbSFpS4wGOK7UhMaB4Svsb">本部 思源楼-331<br data-page-node-id="Vxp0qpgdg12ktXK85cqHxB">张保俊(主讲)</td>
+<td rowspan="2" data-page-node-id="QbsGFcI3hpzcBTZLFDkaRu">物联网架构与技术★<br data-page-node-id="uE1sUhZCAD1GesvSCyCOFX">(7-8节)1-8周<br data-page-node-id="SfG72St3cRHzzFU4T2fyrR">本部 思源楼-110-智慧教室<br data-page-node-id="Mcb3ns0O5GFSIVlu4yXGoh">陆春吉(主讲)</td>
+<td data-page-node-id="1YMDXYMf6aH0qA2YPDq9Nl">&nbsp;</td>
+<td data-page-node-id="Y3L8ELb4A7pPQR5NXmOQoR">&nbsp;</td>
+<td data-page-node-id="KGPxg1GBu5AruiqE1Xhgkj">&nbsp;</td>
+</tr>
+<tr data-page-node-id="k94g1SqCC7iFPzQUIKSRds">
+<td data-page-node-id="p6WZP6WphfeB9FV34HGzjE">8</td>
+<td data-page-node-id="HIC3PtUcVsn1hDUVBTvjyP">&nbsp;</td>
+<td data-page-node-id="vfuX5XVlCUjOFp5NLDtnY6">&nbsp;</td>
+<td data-page-node-id="8toVB0YZAjY5sCoOUiSDXI">&nbsp;</td>
+<td data-page-node-id="Akuo91u6J1ke1LYAK7N7EB">&nbsp;</td>
+</tr>
+<tr data-page-node-id="EGMWQzgyI8t9oS1XiKaYfY">
+<td rowspan="4" data-page-node-id="3KKTiGMQ7B90FYrbnjq8Fj">晚上</td>
+<td data-page-node-id="wcPhhbBH7GZzyPXHn7Su8C">9</td>
+<td data-page-node-id="sB62ZxJbJeKtbXFhHQTMro">&nbsp;</td>
+<td rowspan="2" data-page-node-id="CJkuFKDFQoWs3nvhCWSEvg">物联网架构与技术★<br data-page-node-id="sl3WftrFW1z8P06J7eWSVB">(9-10节)1-8周<br data-page-node-id="Y03dm3ojPJ0SFDBHBF2g1D">本部 思源楼-107-智慧教室<br data-page-node-id="j5JcmsfGZZdAuGvHQTiekC">陆春吉(主讲)<br data-page-node-id="mTNeVXz8MrX1ofwYE9915Y">形势与政策（大三上）★<br data-page-node-id="9q4N8SKU9uDmB3pEB0aoom">(9-10节)15周<br data-page-node-id="B64p0A9K1mwULwMdc8zAPQ">本部 思源楼-331<br data-page-node-id="AfBm2pS2esvmOShKPGTWxC">李鹤婷(主讲)</td>
+<td data-page-node-id="HmuiWy37lFpVDRD6jjFFqY">&nbsp;</td>
+<td rowspan="2" data-page-node-id="OuNWIVJ1auQqkFopcEseIJ">【调】单片机与嵌入式系统★<br data-page-node-id="JdqpcG3m3hvJQqDksBwflv">(9-10节)7周<br data-page-node-id="YGEIo4Ed1Mz6aDVBlxfljN">本部 第二实验楼-409-410软件工程实验室<br data-page-node-id="yAH9VpFdpyyH1ux9zt4l9B">张康宁(主讲)<br data-page-node-id="Igyrbhc0o9fcuUpRq5ouhA">【调】计算机网络原理★<br data-page-node-id="7o0A6L7NG9yqFbewrTq2rH">(9-10节)9周<br data-page-node-id="LgiI2otQ3YydWEq25M7Z9P">本部 思源楼-210-智慧教室<br data-page-node-id="s52QtfNTfEB3WZJATMsD2j">马旭峰(主讲)</td>
+<td data-page-node-id="muHW6Yo1xHpv1d7udBblH0">&nbsp;</td>
+<td data-page-node-id="Q4XxUNhdklTr7VYRmh71qv">&nbsp;</td>
+<td data-page-node-id="IqEqc5AwotBJtNDQ3iOxqB">&nbsp;</td>
+</tr>
+<tr data-page-node-id="XSJETq0BvmWjSJswYk3XiD">
+<td data-page-node-id="ub4y5rhmEPRuorHsj6k1g6">10</td>
+<td data-page-node-id="h15MHNpsL6gnOK4MI8vjDZ">&nbsp;</td>
+<td data-page-node-id="jyoOstjg8JwdXhn2NsW7n0">&nbsp;</td>
+<td data-page-node-id="VrHABeKXABuWqWeIfH31PA">&nbsp;</td>
+<td data-page-node-id="2hWchWbYk92g3YIHLJCV1N">&nbsp;</td>
+<td data-page-node-id="8Oue8GjqhHB7iZH2NnuxYi">&nbsp;</td>
+</tr>
+<tr data-page-node-id="cXdSetYE5dgVwwpB4ZEnGQ">
+<td data-page-node-id="f8yvQwdieA5DJvQ7lVfTEe">11</td>
+<td data-page-node-id="oxD81ptleQi1IWwt1cON5q">&nbsp;</td>
+<td rowspan="2" data-page-node-id="Se8aRaU6PfeNfsB7brAHCX">【调】计算机网络原理★<br data-page-node-id="McD6CSb58BKHOWjYiMhnHl">(11-12节)1-16周<br data-page-node-id="MxuHTmpQDCgCSeS6AjJSnd">本部 思源楼-107-智慧教室<br data-page-node-id="KfUDPv7H7nOdBCd63tDMTH">马旭峰(主讲)</td>
+<td data-page-node-id="K0yMThL6HerQaBUbJBidWl">&nbsp;</td>
+<td rowspan="2" data-page-node-id="jON6s45zywqNe7BOWQ2HpC">【调】习近平新时代中国特色社会主义思想概论★<br data-page-node-id="QATmFzD0ZLKkQv87QH1Ubr">(11-12节)8周<br data-page-node-id="HBkCyer7sJjjhXB7eDyCZJ">本部 思源楼339-智慧教室<br data-page-node-id="mXXVrw16fpWfu8m492LZqs">赵宏(主讲)</td>
+<td data-page-node-id="WXcEqetiLJBg7BZFp90W3O">&nbsp;</td>
+<td data-page-node-id="52e4qUzkrxbI2mSGsXTnGo">&nbsp;</td>
+<td data-page-node-id="8TbSmlSuwq97HbXwJTNzIg">&nbsp;</td>
+</tr>
+<tr data-page-node-id="QQeJBkWKMAgU2nXNWt4iNb">
+<td data-page-node-id="c2Sgkiogt1A8Heq6R6Vsij">12</td>
+<td data-page-node-id="E1WKAfguz7iKKJl3XQnvFu">&nbsp;</td>
+<td data-page-node-id="KihgQjRKQUDfdX7o9OW04w">&nbsp;</td>
+<td data-page-node-id="Rm8Cnurx3iNOuNBahhHPLj">&nbsp;</td>
+<td data-page-node-id="fQPg4ul4vMF5cvNM9VUJ94">&nbsp;</td>
+<td data-page-node-id="6CSByOEWSxWlh7RqgGDnQ1">&nbsp;</td>
+</tr>
+</table>
+  <div class="foot" data-page-node-id="hwxdk5SnuU2VvCjclEuYVY">本地样例 · 结构与正方教务系统「个人课表查询」一致</div>
+</div>
+<script>
+  if (location.search.indexOf('dark=1') >= 0) document.body.classList.add('dark');
+</script>
+</body>
+</html>

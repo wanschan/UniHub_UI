@@ -4,15 +4,19 @@ import android.annotation.SuppressLint
 import androidx.core.graphics.toColorInt
 import android.content.Context
 import android.content.Intent
+import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup.MarginLayoutParams
+import android.view.ViewOutlineProvider
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
 import com.example.applicationoneapp.auth.AuthStore
 import com.example.applicationoneapp.common.Pal
 import com.example.applicationoneapp.common.ThemePrefs
@@ -30,6 +34,7 @@ import com.example.applicationoneapp.R
 class MePage(
     context: Context,
     private val onSettings: () -> Unit,
+    private val onEditGroups: () -> Unit,
     private val onFaq: () -> Unit,
     private val onAbout: () -> Unit,
     private val onPrivacy: () -> Unit,
@@ -41,6 +46,8 @@ class MePage(
     private lateinit var settingsVal: TextView
     private lateinit var moreBlock: LinearLayout
     private lateinit var moreChev: TextView
+    private lateinit var avatarView: TextView
+    private lateinit var nameView: TextView
 
     init {
         buildHead()
@@ -58,18 +65,40 @@ class MePage(
 
     private fun buildHead() {
         val ctx = context
+
+        avatarView = TextView(ctx).apply {
+            text = AuthStore.initial(ctx)
+            textSize = 23f
+            gravity = Gravity.CENTER
+            setTextColor(if (ThemePrefs.isDark(ctx)) Pal.ink(ctx) else Color.WHITE)
+            background = Ui.rounded(ctx, if (ThemePrefs.isDark(ctx)) Ui.color(ctx, R.color.card_2) else "#2C2F34".toColorInt(), 12f)
+        }
+
+        nameView = TextView(ctx).apply {
+            text = AuthStore.displayName(ctx).ifBlank { "同学" }
+            textSize = 23f
+            setTextColor(Pal.ink(ctx))
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setPadding(0, ctx.sdpI(3f), 0, 0)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+
+        val emailView = TextView(ctx).apply {
+            text = AuthStore.email(ctx)
+            mono(10.5f)
+            setTextColor(Ui.color(ctx, R.color.ink_3))
+            setPadding(0, ctx.sdpI(4f), 0, 0)
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+        }
+
         addHead(object : LinearLayout(ctx) {
             init {
                 orientation = HORIZONTAL
                 gravity = Gravity.CENTER_VERTICAL
                 setPadding(0, ctx.sdpI(6f), 0, ctx.sdpI(4f))
-                addView(TextView(ctx).apply {
-                    text = AuthStore.initial(ctx)
-                    textSize = 23f
-                    gravity = Gravity.CENTER
-                    setTextColor(if (ThemePrefs.isDark(ctx)) Pal.ink(ctx) else Color.WHITE)
-                    background = Ui.rounded(ctx, if (ThemePrefs.isDark(ctx)) Ui.color(ctx, R.color.card_2) else "#2C2F34".toColorInt(), 12f)
-                }, LinearLayout.LayoutParams(ctx.sdpI(54f), ctx.sdpI(54f)))
+                addView(avatarView, LinearLayout.LayoutParams(ctx.sdpI(54f), ctx.sdpI(54f)))
                 addView(LinearLayout(ctx).apply {
                     orientation = VERTICAL
                     setPadding(ctx.sdpI(15f), 0, 0, 0)
@@ -79,26 +108,57 @@ class MePage(
                         letterSpacing = 0.1f
                         setTextColor(Ui.color(ctx, R.color.ink_2))
                     })
-                    addView(TextView(ctx).apply {
-                        text = AuthStore.displayName(ctx).ifBlank { "同学" }
-                        textSize = 23f
-                        setTextColor(Pal.ink(ctx))
-                        typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                        setPadding(0, ctx.sdpI(3f), 0, 0)
-                        maxLines = 1
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                    }, LinearLayout.LayoutParams(MP, WC))
-                    addView(TextView(ctx).apply {
-                        text = AuthStore.email(ctx)
-                        mono(10.5f)
-                        setTextColor(Ui.color(ctx, R.color.ink_3))
-                        setPadding(0, ctx.sdpI(4f), 0, 0)
-                        maxLines = 1
-                        ellipsize = android.text.TextUtils.TruncateAt.END
-                    }, LinearLayout.LayoutParams(MP, WC))
+                    addView(nameView, LinearLayout.LayoutParams(MP, WC))
+                    addView(emailView, LinearLayout.LayoutParams(MP, WC))
                 }, LinearLayout.LayoutParams(0, WC, 1f))
+                // 右侧齿轮：点开设置
+                addView(ImageView(ctx).apply {
+                    setImageResource(R.drawable.ic_settings)
+                    setColorFilter(Ui.color(ctx, R.color.ink_4), android.graphics.PorterDuff.Mode.SRC_IN)
+                    setPadding(ctx.sdpI(8f), ctx.sdpI(8f), ctx.sdpI(4f), ctx.sdpI(8f))
+                    isClickable = true
+                    setOnClickListener { onSettings() }
+                    pressFeedback(0.92f)
+                }, LinearLayout.LayoutParams(ctx.sdpI(38f), ctx.sdpI(38f)))
+                isClickable = true
+                setOnClickListener { rename() }
+                pressFeedback(0.985f)
             }
         })
+    }
+
+    /** 改用户名：空着保存即恢复默认（按邮箱前缀推导） */
+    private fun rename() {
+        val ctx = context
+        val input = android.widget.EditText(ctx).apply {
+            setText(AuthStore.displayName(ctx))
+            setSelection(text.length)
+            hint = "留空则用邮箱前缀"
+            textSize = 16f
+            maxLines = 1
+            filters = arrayOf(android.text.InputFilter.LengthFilter(16))
+            setTextColor(Pal.ink(ctx))
+            setHintTextColor(Ui.color(ctx, R.color.ink_3))
+            setPadding(ctx.sdpI(4f), ctx.sdpI(10f), ctx.sdpI(4f), ctx.sdpI(10f))
+            background = Ui.rounded(ctx, Pal.card(ctx), 12f)
+        }
+        val wrap = FrameLayout(ctx).apply {
+            setPadding(ctx.sdpI(20f), ctx.sdpI(6f), ctx.sdpI(20f), 0)
+            addView(input, FrameLayout.LayoutParams(MP, WC))
+        }
+
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle("修改用户名")
+            .setMessage("最多 16 个字，随时可以再改。")
+            .setView(wrap)
+            .setNegativeButton("取消", null)
+            .setPositiveButton("保存") { _, _ ->
+                AuthStore.setName(ctx, input.text.toString())
+                nameView.text = AuthStore.displayName(ctx).ifBlank { "同学" }
+                avatarView.text = AuthStore.initial(ctx)
+                input.clearFocus()
+            }
+            .show()
     }
 
     private fun buildBody() {
@@ -114,6 +174,8 @@ class MePage(
         root.addView(menu, LinearLayout.LayoutParams(MP, WC))
 
         menu.addView(menuRow(R.drawable.ic_settings, "全局设置", null, "settings") { onSettings() })
+        menu.addView(rowDivider())
+        menu.addView(menuRow(R.drawable.ic_more_dots, "编辑组", null, null) { onEditGroups() })
         menu.addView(rowDivider())
         menu.addView(menuRow(R.drawable.ic_faq, "常见问题", null, null) { onFaq() })
         menu.addView(rowDivider())
@@ -285,54 +347,68 @@ class MePage(
 
     private fun vipCard(): View {
         val ctx = context
-        val wrap = FrameLayout(ctx)
-        val blob = View(ctx).apply {
-            background = Ui.rounded(ctx, Ui.color(ctx, R.color.vip_blob), 22f)
-            rotation = -9f
-        }
-        wrap.addView(blob, FrameLayout.LayoutParams((ctx.resources.displayMetrics.widthPixels * 0.80f).toInt(), ctx.sdpI(130f)).apply {
-            leftMargin = ctx.sdpI(6f)
-            topMargin = ctx.sdpI(8f)
-        })
+        val radius = 22f
 
-        val card = LinearLayout(ctx).apply {
+        // 一整片：图片直接当底色（近黑 + 金色等高线），圆角靠 RoundedBitmapDrawable 裁，
+        // outline 手工给一份，否则 elevation 的阴影画不出来
+        val card = FrameLayout(ctx).apply {
+            background = RoundedBitmapDrawableFactory.create(
+                ctx.resources,
+                BitmapFactory.decodeResource(ctx.resources, R.drawable.vip_contour),
+            ).apply {
+                cornerRadius = dpF(ctx, radius)
+                isFilterBitmap = true
+            }
+            clipToOutline = true
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(view: View, outline: Outline) {
+                    outline.setRoundRect(0, 0, view.width, view.height, dpF(ctx, radius))
+                }
+            }
+            elevation = dpF(ctx, 10f)
+        }
+
+        val body = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(ctx.sdpI(20f), ctx.sdpI(22f), ctx.sdpI(20f), ctx.sdpI(20f))
-            background = Ui.roundedCorners(
-                ctx, Ui.color(ctx, R.color.vip_card), 22f,
-                topLeft = true, topRight = false, bottomRight = false, bottomLeft = true,
-            )
-            elevation = Ui.dpF(ctx, 8f)
+            gravity = Gravity.BOTTOM
+            setPadding(ctx.sdpI(20f), ctx.sdpI(20f), ctx.sdpI(20f), ctx.sdpI(18f))
         }
-        wrap.addView(card, FrameLayout.LayoutParams(MP, ctx.sdpI(132f)).apply { topMargin = ctx.sdpI(18f) })
-
-        card.addView(TextView(ctx).apply {
-            text = "49RMB"
-            textSize = 27f
-            typeface = Typeface.create("sans-serif", Typeface.BOLD)
-            setTextColor(Ui.color(ctx, R.color.vip_text))
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(MP, 0, 1f))
+        card.addView(body, FrameLayout.LayoutParams(MP, MP))
 
         val foot = LinearLayout(ctx).apply {
             orientation = HORIZONTAL
             gravity = Gravity.BOTTOM
         }
-        card.addView(foot, LinearLayout.LayoutParams(MP, WC))
+        body.addView(foot, LinearLayout.LayoutParams(MP, WC))
         foot.addView(TextView(ctx).apply {
             text = "欢迎订阅\n您可享更多服务"
             textSize = 12.5f
             setTextColor(Ui.color(ctx, R.color.vip_text_2))
             setLineSpacing(0f, 1.45f)
+            setShadowLayer(dpF(ctx, 5f), 0f, dpF(ctx, 1f), 0x59000000)
         }, LinearLayout.LayoutParams(0, WC, 1f))
         foot.addView(TextView(ctx).apply {
             text = "详细信息›"
             textSize = 12.5f
             setTextColor(Ui.color(ctx, R.color.vip_more))
+            setShadowLayer(dpF(ctx, 5f), 0f, dpF(ctx, 1f), 0x59000000)
             isClickable = true
             setOnClickListener { onVip() }
         })
-        return wrap
+
+        // 价格文字最后加、盖在最上层，相对整张卡居中（不再被底部两行挤到偏上）
+        card.addView(TextView(ctx).apply {
+            text = "49CNY"
+            textSize = 27f
+            typeface = Typeface.create("sans-serif", Typeface.BOLD)
+            setTextColor(Ui.color(ctx, R.color.vip_text))
+            gravity = Gravity.CENTER
+            // 图片上有细线穿过去，给标题一点压暗的底，保证白字压得住
+            setShadowLayer(dpF(ctx, 6f), 0f, dpF(ctx, 1f), 0x66000000)
+            // 自身不消费触摸，保证下方「详细信息›」仍可点
+            isClickable = false
+        }, FrameLayout.LayoutParams(MP, MP, Gravity.CENTER))
+        return card
     }
 }
 

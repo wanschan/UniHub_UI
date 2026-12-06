@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>回归用例：格子里的字不在文本节点里</title>
+<style>
+  table { border-collapse: collapse; }
+  td, th { border: 1px solid #999; width: 90px; height: 34px; font-size: 12px; }
+  /* 伪元素画的字：textContent 里一个字都没有 */
+  .p::before { content: "大学英语"; display: block; }
+  .p::after { content: "1-16周"; display: block; color: #666; }
+</style>
+</head>
+<body>
+<!--
+  对应「表结构完全正确、每个格子 textContent 都是空」的现场：
+  课程文字一半由 <input value> 承载（可编辑课表），一半由 ::before / ::after 画出来。
+  EXTRACT_JS 必须走 fieldText() / pseudoText() 兜底，否则 App 里看到的就是「有字 0」。
+-->
+<table id="kbgrid_table_0">
+  <tr><td colspan="9">2026-2027学年第1学期 李郎迅的课表</td></tr>
+  <tr>
+    <th>时间段</th><th>节次</th>
+    <th>星期一</th><th>星期二</th><th>星期三</th><th>星期四</th><th>星期五</th><th>星期六</th><th>星期日</th>
+  </tr>
+  <tr>
+    <td rowspan="2">01<br/>02</td><td>1</td>
+    <td rowspan="2"><input type="text" value="移动互联网技术"/><input type="text" value="1-16周"/><input type="text" value="第一实验楼机房C104"/></td>
+    <td rowspan="2"></td>
+    <td rowspan="2" class="p"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+  </tr>
+  <tr><td>2</td></tr>
+  <tr>
+    <td rowspan="2">03<br/>04</td><td>3</td>
+    <td rowspan="2"></td>
+    <td rowspan="2" class="p"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+  </tr>
+  <tr><td>4</td></tr>
+  <tr>
+    <td rowspan="2">05<br/>06</td><td>5</td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"><input type="text" value="单片机与嵌入式系统"/><input type="text" value="1-15周(单)"/><input type="text" value="第二实验楼 仿真实验室-108"/></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+  </tr>
+  <tr><td>6</td></tr>
+  <tr>
+    <td rowspan="2">07<br/>08</td><td>7</td>
+    <td rowspan="2" class="p"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"><input type="text" value="习近平新时代中国特色社会主义思想概论"/><input type="text" value="1-16周"/><input type="text" value="文科楼A203"/></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+  </tr>
+  <tr><td>8</td></tr>
+  <tr>
+    <td rowspan="2">09<br/>10</td><td>9</td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2"></td>
+    <td rowspan="2" class="p"></td>
+    <td rowspan="2"></td>
+  </tr>
+  <tr><td>10</td></tr>
+  <tr>
+    <td rowspan="2">11<br/>12</td><td>11</td>
+    <td rowspan="2"></td><td rowspan="2"></td><td rowspan="2"></td><td rowspan="2"></td>
+    <td rowspan="2"></td><td rowspan="2"></td><td rowspan="2"></td>
+  </tr>
+  <tr><td>12</td></tr>
+</table>
+</body>
+</html>

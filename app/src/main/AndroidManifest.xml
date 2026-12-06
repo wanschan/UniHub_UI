@@ -5,6 +5,29 @@
     <!-- 登录验证码走 Brevo 事务邮件接口 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- 首页「扫码前往」实时取景 -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
+    <!-- 智能门锁：BLE 扫描 / 连接 / 写特征值。API 31+ 用 SCAN/CONNECT，
+         更低版本用 BLUETOOTH/BLUETOOTH_ADMIN，扫描需 FINE_LOCATION -->
+    <uses-permission
+        android:name="android.permission.BLUETOOTH"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_ADMIN"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.ACCESS_FINE_LOCATION"
+        android:maxSdkVersion="30" />
+    <uses-permission
+        android:name="android.permission.BLUETOOTH_SCAN"
+        android:usesPermissionFlags="neverForLocation" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-feature
+        android:name="android.hardware.bluetooth_le"
+        android:required="true" />
+
     <application
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
@@ -13,6 +36,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
+        android:usesCleartextTraffic="true"
         android:theme="@style/Theme.UniHub">
 
         <activity
@@ -41,6 +65,48 @@
             android:name=".ui.CampusMapActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"
+            android:theme="@style/Theme.UniHub" />
+
+        <!-- 插件库：WebView 加载 assets/plugins.html（design/plugins.html 的副本） -->
+        <activity
+            android:name=".ui.PluginsActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"
+            android:theme="@style/Theme.UniHub" />
+
+        <!-- 内置浏览器：登录教务系统后导入课表 -->
+        <activity
+            android:name=".ui.BrowserActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"
+            android:theme="@style/Theme.UniHub" />
+
+        <!-- 校园服务：成绩单 / 校历 / 空闲教室 / 学习资料 -->
+        <activity
+            android:name=".ui.GradesActivity"
+            android:exported="false"
+            android:theme="@style/Theme.UniHub" />
+
+        <activity
+            android:name=".ui.CalendarActivity"
+            android:exported="false"
+            android:theme="@style/Theme.UniHub" />
+
+        <activity
+            android:name=".ui.EmptyRoomActivity"
+            android:exported="false"
+            android:theme="@style/Theme.UniHub" />
+
+        <activity
+            android:name=".ui.MaterialsActivity"
+            android:exported="false"
+            android:theme="@style/Theme.UniHub" />
+
+        <!-- 智能门锁：BLE 扫描 / 连接 / 写帧，实测天猫校园 BLE 锁协议 -->
+        <activity
+            android:name=".ui.SmartLockActivity"
+            android:exported="false"
             android:theme="@style/Theme.UniHub" />
 
     </application>

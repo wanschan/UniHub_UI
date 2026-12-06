@@ -58,6 +58,9 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var emailBox: LinearLayout
     private lateinit var emailField: EditText
     private lateinit var changeEmail: TextView
+    private lateinit var nameSection: LinearLayout
+    private lateinit var nameBox: LinearLayout
+    private lateinit var nameField: EditText
     private lateinit var codeSection: LinearLayout
     private lateinit var codeBox: LinearLayout
     private lateinit var codeField: EditText
@@ -67,6 +70,9 @@ class LoginActivity : AppCompatActivity() {
     private lateinit var toast: ToastView
     private lateinit var gapView: View
     private lateinit var createHint: TextView
+
+    /** 当前模式：登录 / 注册 */
+    private var mode = MODE_LOGIN
 
     private var step = 1
     private var busy = false
@@ -146,9 +152,26 @@ class LoginActivity : AppCompatActivity() {
         }
         col.addView(sub, LinearLayout.LayoutParams(MP, WC).apply { topMargin = sdpI(10f) })
 
+        // ---- 登录 / 注册 切换
+        val segTrack = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(sdpI(4f), sdpI(4f), sdpI(4f), sdpI(4f))
+            background = Ui.rounded(this@LoginActivity, Ui.color(this@LoginActivity, R.color.seg_track), 999f)
+        }
+        col.addView(segTrack, LinearLayout.LayoutParams(MP, sdpI(42f)).apply { topMargin = sdpI(16f) })
+
+        val segLogin = segmentItem("登录", true)
+        val segRegister = segmentItem("注册", false)
+        segTrack.addView(segLogin, LinearLayout.LayoutParams(0, MP, 1f))
+        segTrack.addView(segRegister, LinearLayout.LayoutParams(0, MP, 1f))
+
+        segLogin.setOnClickListener { switchMode(MODE_LOGIN) }
+        segRegister.setOnClickListener { switchMode(MODE_REGISTER) }
+
         // 标题与表单之间留一段固定的呼吸区；第二步会压缩它给键盘让位
         gapView = View(this)
-        col.addView(gapView, LinearLayout.LayoutParams(MP, sdpI(58f)))
+        col.addView(gapView, LinearLayout.LayoutParams(MP, sdpI(40f)))
 
         // ---- 表单
         val form = LinearLayout(this).apply {
@@ -193,6 +216,40 @@ class LoginActivity : AppCompatActivity() {
             setOnClickListener { backToStep1() }
         }
         emailBox.addView(changeEmail, LinearLayout.LayoutParams(WC, WC))
+
+        // ---- 昵称区（仅注册模式显示）
+        nameSection = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            visibility = View.GONE
+        }
+        form.addView(nameSection, LinearLayout.LayoutParams(MP, WC))
+
+        nameSection.addView(fieldLabel("昵称（可选）"), LinearLayout.LayoutParams(MP, WC).apply { topMargin = sdpI(16f) })
+
+        nameBox = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(sdpI(16f), 0, sdpI(16f), 0)
+            background = fieldBg(false)
+            setOnClickListener { nameField.requestFocus() }
+        }
+        nameSection.addView(nameBox, LinearLayout.LayoutParams(MP, sdpI(56f)).apply { topMargin = sdpI(8f) })
+
+        nameField = EditText(this).apply {
+            background = null
+            hint = "留空则用邮箱前缀"
+            setHintTextColor(Ui.color(this@LoginActivity, R.color.ink_4))
+            setTextColor(Pal.ink(this@LoginActivity))
+            textSize = 16f
+            gravity = Gravity.CENTER_VERTICAL
+            isSingleLine = true
+            includeFontPadding = false
+            inputType = InputType.TYPE_CLASS_TEXT
+            imeOptions = EditorInfo.IME_ACTION_NEXT
+            filters = arrayOf(InputFilter.LengthFilter(16))
+            setPadding(0, 0, 0, 0)
+        }
+        nameBox.addView(nameField, LinearLayout.LayoutParams(0, MP, 1f))
 
         // ---- 验证码区（第二步才显示）
         codeSection = LinearLayout(this).apply {
@@ -263,7 +320,7 @@ class LoginActivity : AppCompatActivity() {
         form.addView(primary, LinearLayout.LayoutParams(MP, sdpI(54f)).apply { topMargin = sdpI(10f) })
 
         createHint = TextView(this).apply {
-            text = "首次使用会自动创建账号，无需单独注册"
+            text = "登录即同意服务条款；注册会创建新账号"
             textSize = 11f
             setTextColor(Ui.color(this@LoginActivity, R.color.ink_3))
             gravity = Gravity.CENTER
@@ -295,6 +352,7 @@ class LoginActivity : AppCompatActivity() {
 
         emailField.setOnFocusChangeListener { _, has -> emailBox.background = fieldBg(has) }
         codeField.setOnFocusChangeListener { _, has -> codeBox.background = fieldBg(has) }
+        nameField.setOnFocusChangeListener { _, has -> nameBox.background = fieldBg(has) }
 
         emailField.setOnEditorActionListener { _, actionId, _ ->
             if (actionId == EditorInfo.IME_ACTION_DONE && step == 1) { sendCode(); true } else false
@@ -314,6 +372,65 @@ class LoginActivity : AppCompatActivity() {
         mono(9.5f)
         setTextColor(Ui.color(this@LoginActivity, R.color.ink_3))
         letterSpacing = 0.16f
+    }
+
+    /** 分段控件的单个 tab：选中时墨底白字，未选中透明 */
+    private fun segmentItem(text: String, selected: Boolean) = TextView(this).apply {
+        this.text = text
+        textSize = 14f
+        gravity = Gravity.CENTER
+        typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        setTextColor(if (selected) Pal.onInk(this@LoginActivity) else Ui.color(this@LoginActivity, R.color.ink_2))
+        background = if (selected) {
+            Ui.rounded(this@LoginActivity, Pal.ink(this@LoginActivity), 999f)
+        } else {
+            null
+        }
+        tag = "seg:$text"
+        isClickable = true
+    }
+
+    /** 切换登录 / 注册：改副标题、主按钮文案、昵称区显隐，其余表单复用 */
+    private fun switchMode(to: Int) {
+        if (busy || mode == to) return
+        mode = to
+        val isLogin = to == MODE_LOGIN
+        // 若在第二步（验证码），先退回第一步，让验证码流程重来
+        if (step == 2) {
+            step = 1
+            handler.removeCallbacks(tick)
+            countdown = 0
+            pendingCode = null
+            pendingEmail = null
+            changeEmail.visibility = View.GONE
+            emailField.isEnabled = true
+            emailField.setTextColor(Pal.ink(this))
+            codeSection.visibility = View.GONE
+            codeField.setText("")
+            hideError()
+        }
+        // 刷新分段控件样式
+        refreshSegment()
+        // 副标题与主按钮文案
+        sub.text = if (isLogin) "用校园邮箱接收验证码，免记密码" else "用校园邮箱验证，注册新账号"
+        primary.text = "获取验证码"
+        createHint.visibility = View.VISIBLE
+        createHint.text = if (isLogin) "登录即同意服务条款；注册会创建新账号" else "注册会创建新账号，昵称可稍后再改"
+        // 昵称区显隐
+        nameSection.visibility = if (isLogin) View.GONE else View.VISIBLE
+        if (isLogin) nameField.setText("")
+        setGap(if (isLogin) 40f else 24f, true)
+    }
+
+    /** 根据当前 mode 刷新两个分段 tab 的选中态 */
+    private fun refreshSegment() {
+        val seg = col.findViewWithTag<TextView>("seg:登录")
+        val reg = col.findViewWithTag<TextView>("seg:注册")
+        if (seg == null || reg == null) return
+        seg.setTextColor(if (mode == MODE_LOGIN) Pal.onInk(this) else Ui.color(this, R.color.ink_2))
+        seg.background = if (mode == MODE_LOGIN) Ui.rounded(this, Pal.ink(this), 999f) else null
+        reg.setTextColor(if (mode == MODE_REGISTER) Pal.onInk(this) else Ui.color(this, R.color.ink_2))
+        reg.background = if (mode == MODE_REGISTER) Ui.rounded(this, Pal.ink(this), 999f) else null
     }
 
     private fun fieldBg(focused: Boolean) = Ui.rounded(
@@ -350,8 +467,33 @@ class LoginActivity : AppCompatActivity() {
         if (step == 1) sendCode() else verify()
     }
 
+    /**
+     * 调试直通：在邮箱框输入 [DEV_BYPASS_TOKEN] 直接登录，不生成也不发送验证码。
+     *
+     * 只在 debuggable 包里生效——release 包里 [debuggable] 是 false，这里第一行就返回，
+     * 所以对外发布的包不存在这个入口。
+     */
+    private fun tryDevBypass(input: String): Boolean {
+        if (!debuggable) return false
+        if (!input.equals(DEV_BYPASS_TOKEN, ignoreCase = true)) return false
+
+        hideError()
+        setBusy(true, "登录中…")
+        toast.show("调试直通：已跳过验证码")
+        AuthStore.signIn(this, DEV_BYPASS_EMAIL, DEV_BYPASS_NAME, "调试直通")
+        handler.postDelayed({
+            if (isFinishing || isDestroyed) return@postDelayed
+            goMain()
+        }, 240)
+        return true
+    }
+
     private fun sendCode() {
         val email = emailField.text.toString().trim()
+
+        // 调试直通：输入固定口令就跳过验证码（仅 debug 包生效，release 里这段直接是 false）
+        if (tryDevBypass(email)) return
+
         if (!isEmail(email)) {
             showError("请输入有效的邮箱地址")
             emailField.requestFocus()
@@ -371,7 +513,7 @@ class LoginActivity : AppCompatActivity() {
             val result = BrevoMailer.sendCode(email, code, AuthConfig.CODE_TTL_MINUTES)
             runOnUiThread {
                 if (isFinishing || isDestroyed) return@runOnUiThread
-                setBusy(false, if (step == 2) "登录" else "获取验证码")
+                setBusy(false, if (step == 2) (if (mode == MODE_REGISTER) "注册" else "登录") else "获取验证码")
 
                 if (result.ok) {
                     enterStep2(clearCode = true)
@@ -418,8 +560,10 @@ class LoginActivity : AppCompatActivity() {
 
         val email = pendingEmail ?: return
         hideError()
-        setBusy(true, "登录中…")
-        AuthStore.signIn(this, email)
+        setBusy(true, if (mode == MODE_REGISTER) "注册中…" else "登录中…")
+        // 注册模式把昵称一并写入；登录模式不带 name，沿用已有昵称
+        val name = if (mode == MODE_REGISTER) nameField.text.toString().trim().ifEmpty { null } else null
+        AuthStore.signIn(this, email, name, if (mode == MODE_REGISTER) "邮箱验证码（注册）" else "邮箱验证码")
         handler.postDelayed({
             if (isFinishing || isDestroyed) return@postDelayed
             goMain()
@@ -433,7 +577,7 @@ class LoginActivity : AppCompatActivity() {
             emailField.isEnabled = false
             emailField.setTextColor(Ui.color(this, R.color.ink_2))
             sub.text = if (sent) "验证码已发送至 ${pendingEmail.orEmpty()}" else "邮件未能发出"
-            primary.text = "登录"
+            primary.text = if (mode == MODE_REGISTER) "注册" else "登录"
             createHint.visibility = View.GONE
             setGap(16f, true)
             codeSection.visibility = View.VISIBLE
@@ -468,9 +612,11 @@ class LoginActivity : AppCompatActivity() {
         codeSection.visibility = View.GONE
         codeField.setText("")
         primary.text = "获取验证码"
-        sub.text = "用校园邮箱接收验证码，免记密码"
+        sub.text = if (mode == MODE_LOGIN) "用校园邮箱接收验证码，免记密码" else "用校园邮箱验证，注册新账号"
         createHint.visibility = View.VISIBLE
-        setGap(58f, true)
+        createHint.text = if (mode == MODE_LOGIN) "登录即同意服务条款；注册会创建新账号" else "注册会创建新账号，昵称可稍后再改"
+        nameSection.visibility = if (mode == MODE_LOGIN) View.GONE else View.VISIBLE
+        setGap(if (mode == MODE_LOGIN) 40f else 24f, true)
         hideError()
         emailField.requestFocus()
     }
@@ -573,11 +719,23 @@ class LoginActivity : AppCompatActivity() {
         outState.putLong(KEY_EXPIRE, expireAt)
         outState.putInt(KEY_ATTEMPTS, attempts)
         outState.putString(KEY_CODE_INPUT, codeField.text.toString())
+        outState.putInt(KEY_MODE, mode)
+        outState.putString(KEY_NAME, nameField.text.toString())
     }
 
     private fun restoreState(b: Bundle?) {
         if (b == null) return
         b.getString(KEY_EMAIL)?.takeIf { it.isNotBlank() }?.let { emailField.setText(it) }
+
+        // 恢复模式与昵称
+        val savedMode = b.getInt(KEY_MODE, MODE_LOGIN)
+        if (savedMode != mode) {
+            mode = savedMode
+            refreshSegment()
+            sub.text = if (mode == MODE_LOGIN) "用校园邮箱接收验证码，免记密码" else "用校园邮箱验证，注册新账号"
+            nameSection.visibility = if (mode == MODE_LOGIN) View.GONE else View.VISIBLE
+        }
+        b.getString(KEY_NAME)?.takeIf { it.isNotBlank() }?.let { nameField.setText(it) }
 
         val code = b.getString(KEY_PENDING_CODE)
         val exp = b.getLong(KEY_EXPIRE, 0L)
@@ -606,6 +764,17 @@ private const val KEY_PENDING_CODE = "login_pending_code"
 private const val KEY_EXPIRE = "login_expire"
 private const val KEY_ATTEMPTS = "login_attempts"
 private const val KEY_CODE_INPUT = "login_code_input"
+private const val KEY_MODE = "login_mode"
+private const val KEY_NAME = "login_name"
+
+// 登录 / 注册模式
+private const val MODE_LOGIN = 0
+private const val MODE_REGISTER = 1
+
+// 调试直通（仅 debug 包）：在登录页邮箱框输入下面这串，直接进主界面，不生成也不发验证码
+private const val DEV_BYPASS_TOKEN = "unihub"
+private const val DEV_BYPASS_EMAIL = "dev@unihub.local"
+private const val DEV_BYPASS_NAME = "测试同学"
 
 // 布局常量（避免与 import 的同名符号冲突）
 // -1 / -2 即 MATCH_PARENT / WRAP_CONTENT，写成字面量才能声明成 const

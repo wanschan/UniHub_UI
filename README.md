@@ -10,7 +10,7 @@
 ![minSdk](https://img.shields.io/badge/minSdk-24-3DDC84?logo=android&logoColor=white)
 ![targetSdk](https://img.shields.io/badge/targetSdk-37-3DDC84?logo=android&logoColor=white)
 ![No XML](https://img.shields.io/badge/Layout-XML%20Free-E8663A)
-![version](https://img.shields.io/badge/version-26w46a-E8663A)
+![version](https://img.shields.io/badge/version-26w49b-E8663A)
 ![License](https://img.shields.io/badge/License-未声明-lightgrey)
 
 </div>
@@ -47,7 +47,7 @@ UniHub 是一个校园生活类 App 的高保真实现。它先有一份纯 HTML
   <tr>
     <td align="center"><b>开屏</b><br/><img src="screenshots/00-splash.png" width="200"/></td>
     <td align="center"><b>登录引导</b><br/><img src="screenshots/01-login.png" width="200"/></td>
-    <td align="center"><b>首页 · 快捷启动</b><br/><img src="screenshots/02-home.png" width="200"/></td>
+    <td align="center"><b>首页 · 工具启动</b><br/><img src="screenshots/02-home.png" width="200"/></td>
   </tr>
   <tr>
     <td align="center"><b>课表</b><br/><img src="screenshots/03-timetable.png" width="200"/></td>
@@ -96,14 +96,17 @@ UniHub 是一个校园生活类 App 的高保真实现。它先有一份纯 HTML
 ### 首页
 
 - 顶部 `Today` 标题与日期**固定不动**，只有下方「纸面」随导航左右平移
-- 三个分段：快捷启动 / NFC 前往 / 扫码前往，切换时内容淡入、下划线指示器跟随
-- 插件卡（课程、饮水）+「获取插件」半宽格子，点进插件管理弹层
+- 三个分段：工具启动 / NFC 前往 / 扫码前往，切换时内容淡入、下划线指示器跟随
+- 工具卡（2 × 2）：**校园地图**（直接进 3D 校区）、**智能门锁**、**虚拟位置**、**科学上网**；
+  后三个目前只做到入口，点击弹「即将开放」，接真实能力时替换各自的 `onClick` 即可
+- 「获取插件」半宽格子，点进插件管理弹层
 - NFC 面板：大图标 + 三行状态信息
 - 扫码面板：深色取景框 + 四角 L 形角标 + 往复扫描线 + 两条扫码历史
+- **校园服务**四宫格（分段面板下方）：**成绩单**、**校历**、**空闲教室**、**学习资料**，各自进二级页面
 
 ### 实景地图（3D 校区）
 
-入口在「插件管理」顶部的「实景地图」卡片（已内置插件，不可关闭）。整页是 WebView 里的 three.js 场景，模型 GLB 已内联进 `assets/map/campus.html`，**约 1.3 MB、完全离线**，不需要任何网络请求：
+入口是首页「工具启动」里的**校园地图**卡片（和智能门锁 / 虚拟位置 / 科学上网并列的一张工具卡）。整页是 WebView 里的 three.js 场景，模型 GLB 已内联进 `assets/map/campus.html`，**约 1.3 MB、完全离线**，不需要任何网络请求：
 
 - 拖动旋转、双指缩放；点击楼层高亮该层
 - 底部四个开关：**周边**（显示/隐藏周边建筑）、**黄昏**（暖色天空氛围）、**环绕**（自动旋转）、**鸟瞰**（切到俯视机位）
@@ -112,10 +115,114 @@ UniHub 是一个校园生活类 App 的高保真实现。它先有一份纯 HTML
 
 ### 课表
 
-- 横向 7 天 × 纵向 8 节次的周视图网格
-- 左侧节次时间轴（08:00 – 21:00），今天所在列加粗
-- 课程块跨两行排布，按课程配色（6 组固定色板），显示课名、星标、地点
+- 横向 7 天 × 纵向 8 节次的周视图网格；导入的课表里有晚上课时自动顺延到 12 节
+- 左侧节次时间轴（08:00 – 22:50，按需取前 8 / 12 行），今天所在列加粗
+- 课程块跨行排布，按课程配色（6 组固定色板），显示课名、星标、地点
+- 同一格有多门课（正方把不同周次的课塞进一个单元格）时竖向均分这块高度，不会叠在一起只看见最后一门
 - 网格底线由自定义 `GridRow` 绘制
+- 数据来自 `TimetableStore`：没导入过就用内置示例；右上角「导入课表」进内置浏览器抓真实课表，长按该按钮清空并恢复示例
+- 顶部一行显示「第 N 周 · 几门课」与数据来源（内置示例 / 导入时间）
+
+### 内置浏览器（Embedded browser，导入课表）
+
+原生壳 + WebView，只保留地址栏、刷新、返回和一颗导入按钮：
+
+- 地址栏支持 http / https（`usesCleartextTraffic` 已放开，很多教务系统还在 http），登录态靠 Cookie 正常保持
+- 注入脚本 `EXTRACT_JS` 只做一件事：把页面里（含同源 iframe）每张表按 `rowspan` / `colspan` 展开成网格交回来。
+  选表有三条硬门槛，都不靠字数打分：
+  1. **同一行里要有 ≥5 个「星期X」** —— 周课表的星期一定横排；正方那份「纵排 / 打印视图」的星期在同一列，一刀切干净；
+  2. **有字格子 ≥5、列 ≥7、行 ≥4** —— 12 列 × 3 行、0 个字的布局空壳表永远选不上；
+  3. 一张周课表都不合格时**退回纵排版**（`星期 | 节次 | 课表信息`），Kotlin 侧有对应解析器
+- 取格子文本走三条路并取「换行最多、其次最长」的一份：`innerText` → 自写 DOM 遍历（`<br>` / 块级元素 /
+  computed `display` 都当换行）→ `textContent`；三者都空再读 `title` / `aria-label`。
+  踩过的坑：`display:none` 子树里 Chromium 不做排版，`innerText` 退化成「去掉换行的 textContent」，
+  照样返回非空串 —— 所以判据是 `getClientRects().length`（有没有被排版），不是「是不是空串」
+- 还有两种「表结构完全正确、每个格子 `textContent` 都是空」的页面（抓取脚本 v5 处理）：
+  1. **可编辑课表**：字在 `<input value>` / `<textarea>` / `<select>` 里，DOM 文本节点没有内容 → 读 `value`；
+  2. **伪元素画的字**：`::before` / `::after` 的 `content` 不属于 DOM 文本 → 问 `getComputedStyle(el, '::before')`。
+  另外 open shadow root 里的表也一起捞（`document.getElementsByTagName('table')` 穿不进自定义元素）
+- 整格糊成一行（`textContent` 兜底时没有换行）也能解析：Kotlin 侧 `expandInline()` 按
+  `(x-y节)` / `周数：` / `上课地点：` / `本部 ` / `姓名(主讲)` 重新断行
+- 同源 `iframe` / `frame` 递归扫描（最多三层），VPN 门户套教务系统那种结构也能进到里层
+- 抓取脚本 v6 两条兜底（都是为了「表结构对、逐格读不到字」这个现场）：
+  1. `innerHTML` 去标签取字 —— 纯字符串路径，绕开被 shim 改写的 `textContent` / `innerText`；
+  2. `geomGrid()` 坐标重建 —— 课程文字画在绝对定位覆盖层时，按表格行列边界 + 容器矩形
+     **重叠最多**归位，高宽反推 `rowspan` / `colspan`，最多对 3 张像课表的表做。
+  诊断里每张表会带 `tdN / withTd / innerHTML / 样本 / via`，读不到字时先看这几项。
+- 导入失败不弹一句「失败」了事：`TimetableParser.inspect()` 给出「几张表、每张几列几行、几个格子有字、
+  DOM 里几个字（`原文`）、同一行最多几个星期X」，外加整页字数与各文档字数，界面据此给不同提示，
+  并弹出可复制的**诊断信息**；抓早了（表格还是空壳）按 700 ms 递增退避重抓，
+  正常情况 5 次（约 10 秒），整页一个字都没有时给到 8 次（约 11 秒）
+- 解析在 Kotlin 侧（`TimetableParser`），**不依赖 `org.json`**（Android 的 `org.json` 在 JVM 单测里是空壳，
+  自带一个百来行的 `MiniJson` 才能把 `parse()` 端到端跑单测）：
+  - 表头行 = 含 ≥5 个「星期X」的行；星期列由表头单元格的列号反查，不靠猜位置
+  - 节次从「节次列」（星期列左边、内容是纯数字的那一列）读，读到 12 节；`start` 用节次值而不是行号
+  - 正方的一格多课按 `(x-y节)周次` 行切块，一个单元格能吐多条课程；`【调】` 前缀与尾部 `★☆〇■◆` 会剥掉
+  - 地点按「楼 / 室 / 馆 / 场 / 机房 / 实验 / 校区 / 数字-数字」认，并排除带「主讲 / 老师」的教师行
+  - 纵排版（`星期 | 节次 | 课表信息`）单独一套解析：星期列按 `rowspan` 覆盖到自己那几门课，
+    课程格里的 `周数：… 校区:… 上课地点：… 教师 ：…` 用正则拆；和横排版解析出的课程逐条一致（有单测对比）
+- 起始页（`assets/browser_home.html`）给三步说明和两个样例入口：
+  `timetable_sample.html`（7 列 × 8 节）、`timetable_zf_sample.html`（正方样式 9 列 × 12 节，含一格多课）
+- 导入成功写 `TimetableStore` 并回到课表页，`MainActivity.onResume` 比对新旧时间戳决定要不要重画
+
+改抓取规则或样例页后，不开 App 也能先验一遍网格：
+
+```bash
+# 离线样例页 / 真实教务系统页（默认把探针页放 build/，页面自带 JS 不会重排 DOM）
+python tools/probe_extract.py app/src/main/assets/timetable_zf_sample.html --dump build/zf_sample_grid.json
+python tools/probe_extract.py "C:/Users/DELL/Desktop/个人课表查询.html"
+
+# 回归页：课表在 iframe 里 / 字在 input 与伪元素里（--local 让 iframe src 能按相对路径加载）
+python tools/probe_extract.py app/src/test/resources/iframe_wrapper.html --local --dump app/src/test/resources/iframe_grid.json
+python tools/probe_extract.py app/src/test/resources/pseudo_timetable.html --dump app/src/test/resources/pseudo_grid.json
+python tools/probe_extract.py app/src/test/resources/geom_timetable.html --dump app/src/test/resources/geom_grid.json
+```
+
+Chrome 探针只能证明 JS 逻辑对；要验证「真实 WebView 里的差异」，debug 包已开远端调试：
+
+```bash
+adb shell am start -n com.example.applicationoneapp/.ui.BrowserActivity   -e extra_url file:///android_asset/timetable_zf_sample.html
+PID=$(adb shell pidof com.example.applicationoneapp)
+adb forward tcp:9222 localabstract:webview_devtools_remote_$PID
+python tools/webview_eval.py --extract                          # 在真 WebView 里跑 EXTRACT_JS
+python tools/webview_eval.py --shim textContent,innerText --extract   # 模拟被 shim 打空
+```
+
+它把 `BrowserActivity.EXTRACT_JS` 原样插进页面、用本机 Chrome 无头跑一遍，打印
+`rows / cols / cells / diag` 和前几行内容。抓下来的 JSON 直接就是单测夹具
+（`app/src/test/resources/zf_kb_grid.json` 来自真实教务系统页，`zf_sample_grid.json` 来自离线样例页，
+有一条断言要求两者解析结果完全一致）。
+
+不开模拟器看排布效果：单测会把解析结果落成 `app/build/timetable-parsed.json`，
+再渲染成一张和课表页同构的效果图（数据是 Kotlin 真实解析结果，不是另写一套逻辑）：
+
+```bash
+python tools/preview_timetable.py     # → design/preview-timetable-import.png
+```
+
+### 插件库（应用到网页）
+
+首页所有入口的最下面是一条通栏「获取插件」，点开进 `PluginsActivity`：
+
+- 页面本体是 `design/plugins.html`，原样装进 `assets/plugins.html`（页面里没有外链 CDN，全离线）；
+  `design/plugins-dev.html`（开发者文档）也一起进 `assets/`，页面里的「开发者文档 →」跳转不会 404
+- Windows 上的 `file:///C:/.../design/plugins.html` 在模拟器里读不到，所以**改完设计稿要同步复制一次**：
+  `cp design/plugins.html design/plugins-dev.html app/src/main/assets/`
+- 不另起原生标题栏：页面自己的 sticky 顶栏（品牌 + 搜索 + 主题）就是唯一一条 bar，
+  进 App 时（`?app=1`，或检测到宿主注入的 `window.UniHubPlugins`）由页面在顶栏左侧注入圆形返回键
+- 主题跟随 App：`?dark=0|1` 优先，其次页面自己的 `uh-theme`；WebView 关掉 `forceDark`，避免反色反两次
+- 验收截图：`design/preview-plugins-light.png`、`design/preview-plugins-dark.png`、`design/preview-plugins-dev.png`
+
+### 校园服务（二级页面）
+
+四个页面共用 `BasePageActivity`：原生返回圆钮 + 标题副标题 + 可滚动内容，视觉与弹层、开屏同源。
+
+| 页面 | 内容 |
+| --- | --- |
+| 成绩单 `GradesActivity` | 深色统计卡（平均绩点 / 已修学分 / 专业排名）+ 学期分段 + 明细列表（学分、成绩、绩点，90+ 用强调色、不及格用红色），按 4.0 制按学分加权 |
+| 校历 `CalendarActivity` | 教学周进度卡（第 N 周 / 20、进度条、距考试周）+ 可翻月的月历（今天实心圆、假期小圆点）+ 学期节点 |
+| 空闲教室 `EmptyRoomActivity` | 教学楼与节次两组选择器 + 空闲数量卡 + 教室列表（容量、空闲 / 上课中状态），数据按「楼栋+房号+节次」确定性散列生成，方便离线演示 |
+| 学习资料 `MaterialsActivity` | 横向分类 chips + 资料卡（类型徽标、课程、大小、下载量）+ 底部「打开浏览器」入口 |
 
 ### 圈子
 
@@ -126,28 +233,31 @@ UniHub 是一个校园生活类 App 的高保真实现。它先有一份纯 HTML
 ### 我
 
 - 头像方块显示昵称首字 + `Hello, <昵称>`，标题下方带一行登录邮箱
+- **点击头像区可改用户名**：弹窗输入（16 字上限），留空即恢复「按邮箱前缀推导」的默认昵称，改完头像首字同步刷新
 - 菜单：全局设置（右侧实时显示当前主题与语言）、常见问题、更多（可展开：关于 / 隐私 / 联系）、赞助
 - **退出登录**：二次确认后清空本机登录态并回到登录页，课表与主题设置不受影响
-- 旋转 −9° 的订阅卡：49 RMB、欢迎订阅、详细信息入口
+- **单片订阅卡**：近黑底 + 金色等高线的整片图（`vip_contour.webp`，由 `tools/make_vip_contour.py` 生成），圆角 22 dp；上面压 49 RMB、欢迎订阅、详细信息入口
 
 ### 弹层（8 套内容共用一层底部抽屉）
 
 | 弹层 | 内容 |
 | --- | --- |
-| 全局设置 | 语言 / 主题（亮 / 暗 / 跟随系统）分段控件、版本更新检测（读 `BuildConfig.VERSION_NAME`） |
+| 全局设置 | 语言 / 主题（亮 / 暗 / 跟随系统）/ **启动页面**（课表 / 工具 / 自定义）分段控件、版本更新检测（读 `BuildConfig.VERSION_NAME`） |
 | 常见问题 | 5 条手风琴，+/− 图标切换 |
 | 关于 | 品牌 Logo、版本号与备案信息 |
 | 隐私 | 个人信息收集清单 |
 | 联系 | 客服邮箱，一键复制到剪贴板 |
 | 赞助 | 6 / 12 / 28 三档金额选择 |
-| 插件 | 顶部「实景地图」内置入口 + 5 个插件开关（课程、饮水、NFC、扫码、圈子） |
+| 插件 | 顶部「实景地图」内置入口 + 5 个插件开关（校园卡余额、洗衣房、图书馆座位、快递驿站、校园网续费） |
 | 会员 | 权益列表 + 立即订阅 |
 
 ### 系统行为
 
+- **悬浮导航**：底部导航是一枚浮在内容之上的半透明玻璃药丸（距底 14 dp、左右各 14 dp、高 56 dp、圆角 22 dp），选中项是一枚会滑动的半透明药丸；页面底部会自动多留 82 dp 内边距，滚到底不会被挡住
 - **主题**：亮 / 暗 / 跟随系统，写入 `SharedPreferences`，切换后 `recreate()` 立即生效
 - **登录态**：开场页播完按 `AuthStore` 分流——已登录进主界面，未登录进登录页；`MainActivity` 启动时再兜底校验一次，未登录直接跳登录
 - **转场**：开场页 → 登录页 / 主界面是 320 ms 淡入（`anim/route_in`），不用滑动，因为登录页视觉上就是开场页的延续
+- **启动页面**：`StartPrefs` 存「课表 / 工具 / 自定义」，`MainActivity` 在首帧布局完成后按 `resolve()` 的落点跳转；自定义可选首页、课表、圈子、我，或成绩单、校历、空闲教室、学习资料、浏览器
 - **返回键**：先关弹层 → 再回首页 → 最后才退出，三级递进
 - **状态栏**：真实系统栏 + `WindowInsets` 内边距，图标明暗随主题切换
 - **Android 12+ 开屏**：`values-v31` 覆写 `windowSplashScreenAnimatedIcon`，系统闪屏与自绘开屏无缝衔接
@@ -180,8 +290,10 @@ UniHub 是一个校园生活类 App 的高保真实现。它先有一份纯 HTML
 | 页面左右留白 | 20 dp |
 | 卡片圆角 | 14 / 15 / 16 / 18 / 22 dp |
 | 底部抽屉圆角 | 26 dp（仅上圆角） |
-| Tab 胶囊描边 | 1.6 dp |
 | 卡片阴影 | elevation 2.5 dp |
+| 悬浮导航条 | 高 56 dp / 圆角 22 dp / 距底 14 dp / 左右各 14 dp / 投影 10 dp |
+| 导航条玻璃底 | 亮色 `#CCF5F7FA`（≈80%，略带冷调）+ `#4DFFFFFF→#00FFFFFF` 高光 + 1.2 dp 亮环；暗色 `#CC0D0F13` + `#1FFFFFFF` 高光 |
+| 导航指示器 | 宽 = 单格宽 − 12 dp，高 = 条高 − 12 dp，圆角 16 dp；半透明 ink（alpha 0xB0 ≈ 69%）+ 1 dp `#33FFFFFF` 内描边，玻璃底能透上来 |
 
 ### 动效曲线
 
@@ -262,6 +374,16 @@ Brevo 的 API Key 写在 `local.properties`（已被 `.gitignore` 排除），Gr
 
 > 但这只是「不把 Key 公开」，不是「Key 安全」——它仍然会被打进 APK。上线前必须把发信搬到服务端。
 
+**10. 悬浮玻璃导航**
+`TabBar` 是一个 `FrameLayout`：底下垫一枚 `GlassBarDrawable`（半透明底色 + 顶部高光渐变 + 由亮到暗的 1.2 dp 细环），中间是一枚随选中项滑动的半透明药丸（ink 加 alpha 0xB0），最上层四个等宽 `TextView`。圆角投影靠 `ViewOutlineProvider.setRoundRect` + `elevation` + `clipToOutline` 拿到，子 View 也被裁进药丸里。
+
+> Android 没有 CSS 的 `backdrop-filter`：`RenderEffect` 只能模糊视图自己的内容，模糊不了它背后画的东西。所以这里的「磨砂」是**近似**——半透明底 + 顶部高光 + 一圈等色细环，底下的内容能看出轮廓和色彩，但不会被模糊。
+>
+> 刻意不使用 `View.elevation` 出投影：系统投影按 outline 模糊，在模拟器和部分 ROM 上会被画成一块与药丸等宽、
+> 贴在下边缘的硬边矩形，看起来就像「导航条下面多了一条透明度不同的长条」。
+>
+> 也正因为不模糊，**底色不透明度就是这个效果的「厚薄」旋钮**：给到 ≈80%（`#CCF5F7FA` / `#CC0D0F13`）时，底下白卡片与灰底的边界会隐隐透出来，看起来像玻璃后面的东西在动；再低就会透成一条条清晰的亮度带，反而像画错了。真要做低透明度又不露底，只能把内容快照成 Bitmap 逐帧重绘做真模糊，滚动时会掉帧，不值当。
+
 ---
 
 ## 项目结构
@@ -284,6 +406,11 @@ UniHub_UI/
 │       │   │   ├── LaunchActivity.kt      # 开场动画 + 按登录态分流
 │       │   │   ├── LoginActivity.kt       # 邮箱 + 6 位验证码
 │       │   │   ├── CampusMapActivity.kt   # WebView 承载 3D 校区
+│       │   │   ├── PluginsActivity.kt     # WebView 承载插件库网页
+│       │   │   ├── BrowserActivity.kt     # 内置浏览器（导入课表）
+│       │   │   ├── BasePageActivity.kt    # 二级页公共骨架
+│       │   │   ├── GradesActivity.kt / CalendarActivity.kt
+│       │   │   ├── EmptyRoomActivity.kt / MaterialsActivity.kt
 │       │   │   ├── page/
 │       │   │   │   ├── HomePage.kt        # 首页（含 ScanBracket）
 │       │   │   │   ├── TimetablePage.kt   # 课表（含 GridRow）
@@ -293,7 +420,13 @@ UniHub_UI/
 │       │   │   └── widget/
 │       │   │       ├── Widgets.kt         # PageShell / TabBar / Toast / 缩放适配
 │       │   │       └── InkBlobs.kt        # 墨色晕染色斑
-│       ├── assets/map/campus.html         # 内联 GLB 的 three.js 校区（离线单文件）
+│       ├── assets/
+│       │   ├── map/campus.html            # 内联 GLB 的 three.js 校区（离线单文件）
+│       │   ├── plugins.html               # design/plugins.html 的副本
+│       │   ├── plugins-dev.html           # design/plugins-dev.html 的副本
+│       │   ├── browser_home.html          # Embedded browser 起始页
+│       │   ├── timetable_sample.html      # 假教务系统课表（7 列 × 8 节，验证导入）
+│       │   └── timetable_zf_sample.html   # 正方样式课表（9 列 × 12 节，一格多课）
 │       ├── res/
 │       │   ├── values/                    # 亮色色板、字体、主题
 │       │   ├── values-night/              # 暗色色板、主题
@@ -305,11 +438,19 @@ UniHub_UI/
 │       └── AndroidManifest.xml
 ├── design/                                # 原始 HTML 交互原型
 │   ├── index.html                         # 主界面
-│   └── login.html                         # 登录引导
+│   ├── login.html                         # 登录引导
+│   ├── plugins.html                       # 插件库（App 内嵌，改完要复制进 assets）
+│   ├── plugins-dev.html                   # 插件开发文档
+│   ├── preview-plugins-*.png              # 内嵌效果验收截图
+│   └── preview-timetable-import.png       # 真实课表导入后的课表页效果图（脚本生成）
 ├── screenshots/                           # 实机截图
 ├── tools/
 │   ├── make_icons.py                      # 源图 → 各密度启动器图标 / 闪屏
 │   ├── preview_icons.py                   # 生成遮罩与闪屏效果预览
+│   ├── make_vip_contour.py                # 订阅卡的「金色等高线」背景图
+│   ├── make_timetable_sample.py           # 真实课表网格 → assets/timetable_zf_sample.html
+│   ├── probe_extract.py                   # 无头 Chrome 跑 EXTRACT_JS，验抓取网格
+│   ├── preview_timetable.py               # 解析结果 → design/preview-timetable-import.png
 │   └── model/                             # 3D 校区模型流水线（详见其 README）
 │       ├── blender/build_campus.py        # 程序化建模 → .blend
 │       ├── gen_campus.py                  # 同一份几何 → .glb
@@ -372,6 +513,12 @@ brevo.senderName=UniHub
 
 > 工程里没有、也不该有真实 Key。用环境变量 `BREVO_API_KEY` 也能注入，适合 CI。
 
+### 调试直通（免验证码登录）
+
+改 UI 时不想每次等邮件：debug 包在登录页邮箱框输入 **`unihub`**（不区分大小写），点「获取验证码」会直接以 `dev@unihub.local` / `测试同学` 的身份进主界面——不生成验证码、不发邮件、不走格式校验。
+
+这段逻辑被 `debuggable` 挡在入口，release 包里第一行就返回，等于不存在。登录后「我」页昵称下方会显示 `dev@unihub.local`，一眼能看出是后门进来的；点「退出登录」即可回到登录页重试。
+
 ### 品牌图标
 
 启动器图标 / 系统闪屏 / 自绘开屏圆盘上的 Logo 全部由同一张源图生成，换图标只需重跑：
@@ -382,6 +529,16 @@ python tools/preview_icons.py   # 生成遮罩/闪屏效果预览（build/icon-p
 ```
 
 源图路径写在 `make_icons.py` 的 `SRC`；脚本会抠掉白底、按各场景的安全区比例居中（自适应图标 60%、传统图标 86%、闪屏白盘 50%、开屏圆盘 62%）。
+
+### 订阅卡背景
+
+近黑底 + 金色等高线的那张图是**算出来的**，不是手绘也不是素材站的图：
+
+```bash
+python tools/make_vip_contour.py --preview   # → res/drawable-xxhdpi/vip_contour.webp + build/vip-contour-preview.png
+```
+
+做法：先造一个光滑标量场（径向距离 + 低频噪声扭曲 + 两处「洼地」），再沿等值线按**像素等宽**描线（`|t−round(t)|·Δ/|∇f|`，所以疏密变化时线粗不会跟着变），每根线的亮度随机取值（多数暗铜、少数亮金），最后叠一层模糊做辉光。想换风格就调文件顶部的 `DELTA`（疏密）、`TILT`（走向）、`HALFW`（粗细）、`BG/GOLD/COPPER`（配色）。
 
 ### 3D 校区模型
 
@@ -413,8 +570,25 @@ distributionUrl=https\://services.gradle.org/distributions/gradle-9.7.0-bin.zip
 | --- | --- |
 | 登录引导 | [`design/login.html`](design/login.html) |
 | 主界面 | [`design/index.html`](design/index.html) |
+| 项目介绍页 | [`design/intro.html`](design/intro.html) |
 
 双击即可在浏览器打开。桌面端以 392 × 844 的手机外框居中展示，窗口宽度小于 470 px 时自动全屏；支持锚点直达 `#home` / `#timetable` / `#circles` / `#me`。
+
+介绍页是独立的一份「App 壳」式落地页（最大 520 px、深浅双主题、液态玻璃底部导航），
+内容取自本 README，截图读 `screenshots/2*-26w49a.png`。支持 `?theme=light|dark` 与
+`?view=overview|features|contact` 直达，方便截特定状态。
+
+**在线地址：<https://wanschan.github.io/unihub/>**（仓库 [`wanschan/unihub`](https://github.com/wanschan/unihub)，只放页面和压缩后的截图，不含 Android 代码）
+
+改完 `design/intro.html` 重新发布就两条命令：
+
+```bash
+python tools/make_pages_bundle.py   # design/intro.html → build/pages/：重写相对路径、截图转 620px webp
+python tools/pages_deploy.py        # 建仓/更新 → 开 Pages → 等构建 → 验站，可反复跑
+```
+
+`pages_deploy.py` 从 Windows 凭据管理器的 `git:https://github.com` 取 token（需 `repo` scope），
+不走 `git push` —— 本机 `github.com:443` 被代理拦着，只有 `api.github.com` 通。
 
 原生实现与原型的差异，主要在「iOS 风格的模拟状态栏」被替换成了真实系统状态栏 + `WindowInsets`。
 
@@ -446,28 +620,22 @@ distributionUrl=https\://services.gradle.org/distributions/gradle-9.7.0-bin.zip
 
 ## 更新公告
 
-### 26w46a · 2026-11-12
+### 26w49b · 2026-12-06
 
-本次更新把「点一下就能进的 Demo」做成了真正需要验证身份的 App，并把校园搬进了 3D。
+插件库正式上线，智能门锁从「即将开放」变成能连能测的 BLE 工具。
 
 **新增**
 
-- 邮箱验证码登录：两步式（邮箱 → 6 位码），5 分钟有效、60 秒重发、5 次错误上限
-- 登录态本地持久化，重启免登录；「我」页新增退出登录，头像与昵称来自真实账号
-- 实景地图：插件库新增入口，three.js 渲染的 3D 校区，可旋转缩放、点楼层高亮，支持周边 / 黄昏 / 环绕 / 鸟瞰四个开关，完全离线
-- 品牌位图与启动器图标改由脚本统一产出，新增图标预览工具
+- 插件库：首页「获取插件」进入，黑白极简 + 橙色点缀，分类/搜索/安装/推广轮播，配套开发者文档
+- 智能门锁 BLE 测试台：扫描 → 连接 → 枚举特征值 → 自由发帧；常用设备置顶固定、「只看门锁」过滤
+- 首页「组」体系：常用分组 + 编辑组
 
 **改进**
 
-- 品牌从 CampusLink 统一为 UniHub（主题名、关于、客服邮箱、应用名）
-- 启动流程拆分：开场动画与登录页各司其职，转场改为淡入以承接墨色衔接
-- 关于弹层换用真实 Logo
+- 空闲教室 / 成绩单 / 校历 / 学习资料统一二级页骨架
+- BLE 扫描节流 + 连接重试，密集广播不卡主线程
 
-**安全**
-
-- Brevo API Key 移出源码，改由不入库的 `local.properties` 注入 `BuildConfig`
-
-完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w46a` 表示 2026 年第 46 周的第 1 次更新。
+完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w49b` 表示 2026 年第 49 周的第 2 次更新。
 
 ---
 
