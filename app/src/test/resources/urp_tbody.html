@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<title>回归用例：正方 URP 学生课表（每个星期一个 tbody 的纵排版）</title>
+<style>
+  body{font-family:sans-serif;margin:0;padding:16px}
+  table{border-collapse:collapse}
+  td{border:1px solid #ccc;padding:4px;font-size:12px}
+  .week{font-weight:bold}
+  .festival{color:#555}
+</style>
+</head>
+<body>
+<!--
+  真实结构（来自诊断 domHtml）：
+  每个星期一个 <tbody id="xq_N">，N 即星期几。
+  第一个 tr 里 td#xq_rowspan_N 的 .week 是「星期一」；后续每个 tr 里
+  td#jc_N-起-止 的 .festival 是节次「5-6」，第二个 td 的 div.timetable_con
+  里 .title 是课名、<p> 里是周数/校区/地点/教师。
+  这张总表是 9 列 × 14 行的「所有 tbody 拼起来」形态，星期竖排，dayRow 恒为 1。
+-->
+<table id="kbtable" class="kbtable" width="100%">
+  <tbody>
+    <tr><td colspan="4"><div class="timetable_title"><h6 class="pull-left">2026-2027学年第1学期</h6>李郎迅的课表<h6 class="pull-right">　学号：24853148</h6></div>
+    <div><span class="pull-left">★-理论☆-实验〇-其他■-实践◆-上机</span></div></td></tr>
+    <tr class="tbody_head"><td>星期</td><td>节次</td><td>课表信息</td></tr>
+  </tbody>
+
+  <tbody id="xq_1" style="">
+    <tr><td id="xq_rowspan_1" rowspan="4" width="50"><span class="week">星期一</span></td></tr>
+    <tr><td id="jc_1-5-6" rowspan="1"><span class="festival">5-6</span></td>
+      <td><div class="timetable_con text-left">
+        <u class="title showJxbtkjl" data-jxb_id="53413C8B97667D87E065000000000001"><font color="blue">【调】单片机与嵌入式系统★</font></u>
+        <p><font color="blue"><span class="glyphicon glyphicon-calendar"></span> 周数：1-15周(单)</font>
+           <font color="blue"><span class="glyphicon glyphicon-tower"></span> 校区:本部<span class="glyphicon glyphicon-map-marker"></span> 上课地点：第二实验楼 仿真实验室-108</font>
+           <font color="blue"><span class="glyphicon glyphicon-user"></span> 教师 ：张康宁(主讲)</font></p>
+      </div></td></tr>
+    <tr><td id="jc_1-7-8" rowspan="2"><span class="festival">7-8</span></td>
+      <td><div class="timetable_con text-left">
+        <span class="title"><font color="blue">微机系统与接口技术★</font></span>
+        <p><font color="blue"><span class="glyphicon glyphicon-calendar"></span> 周数：1-9周</font>
+           <font color="blue"><span class="glyphicon glyphicon-tower"></span> 校区:本部<span class="glyphicon glyphicon-map-marker"></span> 上课地点：思源楼-430</font>
+           <font color="blue"><span class="glyphicon glyphicon-user"></span> 教师 ：孙俊卿(主讲)</font></p>
+      </div></td></tr>
+    <tr><td><div class="timetable_con text-left">
+      <span class="title"><font color="blue">微机系统与接口技术★</font></span>
+      <p><font color="blue"><span class="glyphicon glyphicon-calendar"></span> 周数：10-12周</font>
+         <font color="blue"><span class="glyphicon glyphicon-tower"></span> 校区:本部<span class="glyphicon glyphicon-map-marker"></span> 上课地点：思源楼-430</font>
+         <font color="blue"><span class="glyphicon glyphicon-user"></span> 教师 ：孙俊卿(主讲)</font></p>
+    </div></td></tr>
+  </tbody>
+
+  <tbody id="xq_2" style="">
+    <tr><td id="xq_rowspan_2" rowspan="2" width="50"><span class="week">星期二</span></td></tr>
+    <tr><td id="jc_2-3-4" rowspan="1"><span class="festival">3-4</span></td>
+      <td><div class="timetable_con text-left">
+        <u class="title"><font color="blue">习近平新时代中国特色社会主义思想概论★</font></u>
+        <p><font color="blue"><span class="glyphicon glyphicon-calendar"></span> 周数：1-12周</font>
+           <font color="blue"><span class="glyphicon glyphicon-tower"></span> 校区:本部<span class="glyphicon glyphicon-map-marker"></span> 上课地点：思源楼339-智慧教室</font>
+           <font color="blue"><span class="glyphicon glyphicon-user"></span> 教师 ：赵宏(主讲)</font></p>
+      </div></td></tr>
+  </tbody>
+
+  <tbody id="xq_3" style="">
+    <tr><td id="xq_rowspan_3" rowspan="3" width="50"><span class="week">星期三</span></td></tr>
+    <tr><td id="jc_3-3-4" rowspan="1"><span class="festival">3-4</span></td>
+      <td><div class="timetable_con text-left">
+        <span class="title"><font color="blue">大学英语Ⅲ★</font></span>
+        <p><font color="blue"><span class="glyphicon glyphicon-calendar"></span> 周数：1-16周</font>
+           <font color="blue"> 校区:本部<span class="glyphicon glyphicon-map-marker"></span> 上课地点：文科楼A203</font>
+           <font color="blue"><span class="glyphicon glyphicon-user"></span> 教师 ：王芳(主讲)</font></p>
+      </div></td></tr>
+    <tr><td id="jc_3-5-6" rowspan="1"><span class="festival">5-6</span></td>
+      <td><div class="timetable_con text-left">
+        <span class="title"><font color="blue">数据结构★</font></span>
+        <p><font color="blue"><span class="glyphicon glyphicon-calendar"></span> 周数：1-16周</font>
+           <font color="blue"> 校区:本部<span class="glyphicon glyphicon-map-marker"></span> 上课地点：思源楼-220</font>
+           <font color="blue"><span class="glyphicon glyphicon-user"></span> 教师 ：李伟(主讲)</font></p>
+      </div></td></tr>
+    <tr><td id="jc_3-7-8" rowspan="1"><span class="festival">7-8</span></td>
+      <td><div class="timetable_con text-left">
+        <span class="title"><font color="blue">操作系统★</font></span>
+        <p><font color="blue"><span class="glyphicon glyphicon-calendar"></span> 周数：1-14周</font>
+           <font color="blue"> 校区:本部<span class="glyphicon glyphicon-map-marker"></span> 上课地点：思源楼-308</font>
+           <font color="blue"><span class="glyphicon glyphicon-user"></span> 教师 ：陈静(主讲)</font></p>
+      </div></td></tr>
+  </tbody>
+</table>
+</body>
+</html>

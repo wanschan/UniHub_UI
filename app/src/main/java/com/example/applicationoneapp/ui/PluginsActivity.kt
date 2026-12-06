@@ -155,6 +155,23 @@ class PluginsActivity : AppCompatActivity() {
         fun close() {
             runOnUiThread { finish() }
         }
+
+        /** 插件库点「获取」：写进 Plugins 持久化集合，首页据此多出入口卡片 */
+        @JavascriptInterface
+        fun install(id: String) {
+            com.example.applicationoneapp.data.Plugins.install(this@PluginsActivity, id)
+        }
+
+        /** 插件库点「已安装·移除」：从集合里拿掉，首页同步消失 */
+        @JavascriptInterface
+        fun uninstall(id: String) {
+            com.example.applicationoneapp.data.Plugins.uninstall(this@PluginsActivity, id)
+        }
+
+        /** 页面启动时查询某插件是否已装（返回 "1"/"0"），用于回填按钮状态 */
+        @JavascriptInterface
+        fun installed(id: String): String =
+            if (com.example.applicationoneapp.data.Plugins.isInstalled(this@PluginsActivity, id)) "1" else "0"
     }
 
     // ------------------------------------------------------------ 返回

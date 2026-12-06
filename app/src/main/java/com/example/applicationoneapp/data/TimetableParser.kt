@@ -81,6 +81,20 @@ object TimetableParser {
         val jsVersion: Int = 0,
         /** 「原文多却取不到字」那张表的 HTML 原文（诊断用，看真实 DOM 结构） */
         val domHtml: String = "",
+        /** 正方 URP「每个星期一个 tbody」结构提取出的结构化行（day/start/end/text） */
+        val urpRows: List<UrpRow> = emptyList(),
+        /** urp 提取器识别到几个 xq tbody */
+        val urpSeen: Int = 0,
+        /** urp 提取器每个 tbody 抽到几门课的调试串（如 "xq_1=3 xq_2=1"） */
+        val urpDbg: String = "",
+    )
+
+    /** 正方 URP tbody 提取器产出的一行：星期几 / 起始节 / 结束节 / 课程原文 */
+    data class UrpRow(
+        val day: Int,
+        val start: Int,
+        val end: Int,
+        val text: String,
     )
 
     /** 页面上每一张表的规模，抓不到课时用来看「到底是哪张表有内容」 */
@@ -153,6 +167,11 @@ object TimetableParser {
             if (grid.pageText >= 0) append("，整页文字 ${grid.pageText}")
             if (grid.docText.isNotEmpty()) append("，各文档字数 ${grid.docText.joinToString("/")}")
             if (grid.jsVersion > 0) append("，抓取脚本 v${grid.jsVersion}")
+            if (grid.urpRows.isNotEmpty()) append("，URP纵排 ${grid.urpRows.size} 行（每星期一个tbody）")
+            if (grid.urpSeen > 0) {
+                append("，URP识别 ${grid.urpSeen} 个星期tbody")
+                if (grid.urpDbg.isNotBlank()) append(" [${grid.urpDbg}]")
+            }
         }
         // 每张表多大、几个格子有字：一眼能看出「有内容的那张是不是被漏掉了」
         val tableLines = if (grid.tables.isEmpty()) {
@@ -297,6 +316,17 @@ object TimetableParser {
             docText = (diag?.get("docText") as? List<*>)?.map { intOf(it, -1) } ?: emptyList(),
             jsVersion = intOf(diag?.get("ver")),
             domHtml = (diag?.get("domHtml") as? String).orEmpty(),
+            urpRows = (root["urpRows"] as? List<*>)?.mapNotNull { item ->
+                val o = item as? Map<*, *> ?: return@mapNotNull null
+                UrpRow(
+                    day = intOf(o["d"]),
+                    start = intOf(o["s"]),
+                    end = intOf(o["e"]),
+                    text = (o["t"] as? String).orEmpty(),
+                )
+            } ?: emptyList(),
+            urpSeen = intOf(diag?.get("urpSeen")),
+            urpDbg = (diag?.get("urpDbg") as? String).orEmpty(),
         )
     }.getOrNull()
 
@@ -309,6 +339,8 @@ object TimetableParser {
     // ------------------------------------------------------------ 核心
 
     fun fromGrid(grid: Grid): List<TimetableStore.CourseItem> {
+        // 正方 URP「每个星期一个 tbody」的纵排结构：JS 已抽成结构化行，直接解析
+        if (grid.urpRows.isNotEmpty()) return fromUrpRows(grid.urpRows)
         if (grid.cells.isEmpty()) return emptyList()
 
         // 1) 找表头行：含 5 个以上「星期X」的那一行
@@ -436,6 +468,36 @@ object TimetableParser {
                     )
                 )
             }
+        }
+        return out
+            .distinctBy { "${it.day}-${it.start}-${it.name}-${it.weeks}" }
+            .sortedWith(compareBy({ it.day }, { it.start }, { it.name }))
+    }
+
+    /**
+     * 正方 URP「每个星期一个 tbody」结构的课程行。
+     *
+     * 每行已经由 JS 抽成 `day / start / end / text`，text 是 `.timetable_con` 全文，
+     * 形如：
+     *   `【调】单片机与嵌入式系统★` + `周数：1-15周(单) 校区:本部 上课地点：第二实验楼 仿真实验室-108 教师 ：张康宁(主讲)`
+     *
+     * 这里复用 [parseVerticalCell] 把 text 拆成 (课程名, 地点, 周次)，再补上星期与节次。
+     */
+    private fun fromUrpRows(rows: List<UrpRow>): List<TimetableStore.CourseItem> {
+        val out = ArrayList<TimetableStore.CourseItem>()
+        rows.forEach { row ->
+            val span = (row.end - row.start + 1).coerceIn(1, MAX_PERIOD - row.start + 1)
+            val parsed = parseVerticalCell(row.text) ?: return@forEach
+            out.add(
+                TimetableStore.CourseItem(
+                    day = row.day,
+                    start = row.start,
+                    span = span,
+                    name = parsed.first,
+                    place = parsed.second,
+                    weeks = parsed.third,
+                )
+            )
         }
         return out
             .distinctBy { "${it.day}-${it.start}-${it.name}-${it.weeks}" }

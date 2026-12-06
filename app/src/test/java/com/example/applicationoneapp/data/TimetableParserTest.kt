@@ -52,6 +52,17 @@ class TimetableParserTest {
         return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
     }
 
+    /**
+     * 正方 URP「每个星期一个 tbody」的真实课表结构（`urp_tbody.html` 的抓取结果）。
+     * 这套课表不是横排周课表，`dayRow` 恒为 1，常规 grid 路径永远选不中，
+     * JS 侧 `urpExtract()` 按 `tbody[id^="xq_"]` 语义提取出结构化行，Kotlin 走 `fromUrpRows`。
+     */
+    private fun urpTbodyFixture(): String {
+        val stream = javaClass.classLoader!!.getResourceAsStream("urp_tbody_grid.json")
+        requireNotNull(stream) { "缺少测试夹具 urp_tbody_grid.json（跑 tools/probe_extract.py 生成）" }
+        return stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+    }
+
     @Test
     fun `解析正方网格能得到课程`() {
         val courses = TimetableParser.parse(fixture())
@@ -325,6 +336,51 @@ class TimetableParserTest {
         assertEquals(2, policy.day)
         assertEquals(3, policy.start)
         assertEquals(2, policy.span)
+    }
+
+    // ---------------------------------------------------------------- 正方 URP「每星期一个 tbody」
+
+    /** JS 侧识别出 urp_tbody 结构，产出的结构化行能被正确解码进 Grid */
+    @Test
+    fun `urp tbody 结构能被解码`() {
+        val grid = requireNotNull(TimetableParser.decodeForTest(urpTbodyFixture())) { "网格解析失败" }
+        assertEquals(7, grid.urpRows.size)
+        assertEquals(8, grid.jsVersion)
+        assertEquals("第一个是周一 5-6 单片机", 1, grid.urpRows[0].day)
+        assertEquals(5, grid.urpRows[0].start)
+        assertEquals(6, grid.urpRows[0].end)
+    }
+
+    /** 正方 URP「每星期一个 tbody」课表能解析出全部课程（含 rowspan 延续的课） */
+    @Test
+    fun `urp tbody 课表能解析出课程`() {
+        val courses = TimetableParser.parse(urpTbodyFixture())
+        assertEquals("课程条数不对：$courses", 7, courses.size)
+
+        // 周一 5-6 单片机：地点「第二实验楼 仿真实验室-108」，周次 1-15周(单)
+        val mcu = requireNotNull(courses.firstOrNull { it.day == 1 && it.start == 5 }) { "缺周一 5-6 单片机：$courses" }
+        assertEquals("单片机与嵌入式系统", mcu.name)
+        assertEquals(2, mcu.span)
+        assertEquals("1-15周(单)", mcu.weeks)
+        assertTrue("地点不对：${mcu.place}", mcu.place.contains("仿真实验室-108"))
+        assertFalse("课程名不该带【调】：${mcu.name}", mcu.name.contains("调"))
+
+        // 周一 7-8 微机：同一节次、不同周次拆成两门
+        val micro = courses.filter { it.day == 1 && it.start == 7 }
+        assertEquals("周一 7-8 微机应拆成 1-9 和 10-12 两门：$micro", 2, micro.size)
+        assertTrue(micro.any { it.weeks.contains("1-9") })
+        assertTrue(micro.any { it.weeks.contains("10-12") })
+
+        // 周二 3-4 习概
+        val policy = requireNotNull(courses.firstOrNull { it.day == 2 && it.start == 3 }) { "缺周二习概：$courses" }
+        assertTrue(policy.name.contains("习近平新时代"))
+        assertTrue("地点不对：${policy.place}", policy.place.contains("思源楼339"))
+
+        // 周三三门
+        assertEquals(3, courses.count { it.day == 3 })
+        val english = requireNotNull(courses.firstOrNull { it.day == 3 && it.start == 3 }) { "缺周三英语：$courses" }
+        assertTrue(english.name.contains("大学英语"))
+        assertTrue("地点不对：${english.place}", english.place.contains("文科楼A203"))
     }
 
     // ---------------------------------------------------------------- iframe / frame 回归

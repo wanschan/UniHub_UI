@@ -63,6 +63,20 @@ class MePage(
         }
     }
 
+    /** 进入本页时，头部（头像 / Hello / 昵称 / 邮箱 / 齿轮）从上方降下 */
+    fun playHeadEntrance() {
+        val row = head.getChildAt(0) ?: return
+        row.animate().cancel()
+        row.translationY = -dpF(context, 36f)
+        row.alpha = 0f
+        row.animate()
+            .translationY(0f)
+            .alpha(1f)
+            .setDuration(420)
+            .setInterpolator(android.view.animation.PathInterpolator(0.22f, 0.9f, 0.3f, 1f))
+            .start()
+    }
+
     private fun buildHead() {
         val ctx = context
 
@@ -381,7 +395,7 @@ class MePage(
         }
         body.addView(foot, LinearLayout.LayoutParams(MP, WC))
         foot.addView(TextView(ctx).apply {
-            text = "欢迎订阅\n您可享更多服务"
+            text = "订阅服务"
             textSize = 12.5f
             setTextColor(Ui.color(ctx, R.color.vip_text_2))
             setLineSpacing(0f, 1.45f)
@@ -398,7 +412,7 @@ class MePage(
 
         // 价格文字最后加、盖在最上层，相对整张卡居中（不再被底部两行挤到偏上）
         card.addView(TextView(ctx).apply {
-            text = "49CNY"
+            text = "立即订阅 49CNY"
             textSize = 27f
             typeface = Typeface.create("sans-serif", Typeface.BOLD)
             setTextColor(Ui.color(ctx, R.color.vip_text))

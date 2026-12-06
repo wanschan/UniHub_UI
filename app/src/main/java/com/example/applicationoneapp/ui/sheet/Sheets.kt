@@ -298,14 +298,8 @@ class Sheets(
     // ------------------------------------------------------------ 常见问题
 
     private val faqs = listOf(
-        "NFC 靠近闸机没反应怎么办？" to
-            "先在「首页 · NFC前往」里确认该门禁已绑定，再把手机背面顶部贴近读卡区 1–2 秒。金属手机壳和厚卡包会影响识别，建议取下。",
-        "49RMB 订阅包含哪些权益？" to
-            "校园网加速、云打印额度 200 页、洗衣房 9 折、饮水机无限畅饮，按学期计费，可在「我」页底部查看并管理。",
         "怎么把教务系统的课表导入？" to
             "课表页右上角点「导入课表」，会打开 App 内置的浏览器：登录教务系统、进入「我的课表」页，再点底部的「导入当前页课表」即可，数据只存在本机。第一次可以先点起始页的「打开示例课表」验证一遍流程。长按「导入课表」可清空并恢复内置示例。",
-        "圈子里的帖子可以删除吗？" to
-            "自己发布的帖子长按可选择删除；他人内容请点右上角「···」举报，管理员会在 24 小时内处理。",
         "换手机之后数据还在吗？" to
             "课表、订阅与圈子账号跟着校园账号走，登录同一账号即可恢复；本地偏好（主题、语言）需要重新设置。",
     )
@@ -474,12 +468,16 @@ class Sheets(
 
     fun contact() {
         root.addView(ctx.titleText("联系我们"))
-        root.addView(sub("工作日 9:00 – 18:00 内回复，周末可能慢一些"))
+        root.addView(sub("复制邮箱即可，看到消息会尽快回复"))
         root.addView(View(ctx).apply { setBackgroundColor(Ui.color(ctx, R.color.line)) }, LinearLayout.LayoutParams(MP, 1))
         listOf(
-            "客服邮箱" to "hi@unihub.app",
-            "微信公众号" to "UniHub",
-            "线下服务站" to "图书馆 B1 · 12 号",
+            "邮箱" to "wanschan@outlook.com",
+            "" to "项目工作室",
+            "邮箱" to "1951247801@qq.com",
+            "" to "开发者",
+            "邮箱" to "2211320443@qq.com",
+            "" to "开发者",
+            "工作室" to "第一实验楼 C508 西",
         ).forEachIndexed { index, (k, v) ->
             if (index > 0) root.addView(View(ctx).apply { setBackgroundColor(Ui.color(ctx, R.color.line)) },
                 LinearLayout.LayoutParams(MP, 1))
@@ -499,9 +497,9 @@ class Sheets(
                 })
             }, LinearLayout.LayoutParams(MP, WC))
         }
-        root.addView(cta("复制客服邮箱") {
+        root.addView(cta("复制邮箱") {
             val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-            cm.setPrimaryClip(android.content.ClipData.newPlainText("email", "hi@unihub.app"))
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("email", "wanschan@outlook.com"))
             toast("邮箱已复制")
         }, LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(22f) })
     }
@@ -704,31 +702,10 @@ class Sheets(
     // ------------------------------------------------------------ 订阅
 
     fun vip() {
-        root.addView(ctx.titleText("订阅服务 49RMB / 学期"))
-        root.addView(sub("含校园网加速、云打印额度 200 页、洗衣房 9 折、饮水机无限畅饮。"))
-        listOf("校园网加速", "云打印额度", "洗衣房折扣", "饮水无限畅饮").forEachIndexed { i, name ->
-            if (i > 0) root.addView(View(ctx).apply { setBackgroundColor(Ui.color(ctx, R.color.line)) },
-                LinearLayout.LayoutParams(MP, 1))
-            val row = LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                setPadding(0, ctx.sdpI(14f), 0, ctx.sdpI(14f))
-            }
-            row.addView(TextView(ctx).apply {
-                text = name
-                textSize = 15.5f
-                setTextColor(Pal.ink(ctx))
-            }, LinearLayout.LayoutParams(0, WC, 1f))
-            row.addView(TextView(ctx).apply {
-                text = "✓"
-                textSize = 14f
-                setTextColor(Pal.ink(ctx))
-            })
-            root.addView(row, LinearLayout.LayoutParams(MP, WC))
-        }
-        root.addView(cta("立即订阅 49RMB") {
+        root.addView(ctx.titleText("订阅服务"))
+        root.addView(sub("仅作工具使用，暂不收取费用"))
+        root.addView(cta("知道了") {
             dismiss()
-            toast("已进入支付流程（Demo）")
         }, LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(22f) })
     }
 

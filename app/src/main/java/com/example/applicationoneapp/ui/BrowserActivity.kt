@@ -1050,6 +1050,75 @@ class BrowserActivity : AppCompatActivity() {
       }
     })(document, 0);
 
+    /*
+     * 正方 URP「学生个人课表」的专用提取器。
+     *
+     * 这套课表不是横排周课表，而是**每个星期一个 <tbody id="xq_N">**：
+     *   - xq_N 的 N 就是星期几（xq_1=星期一 … xq_7=星期日）；
+     *   - 第一个 tr 里 td#xq_rowspan_N 的 .week 是「星期一」；
+     *   - 后续每个 tr：td#jc_N-起-止 的 .festival 是节次「5-6」，第二个 td 的
+     *     div.timetable_con 里 .title 是课名、<p> 里是「周数/校区/上课地点/教师」。
+     *
+     * 常规 grid 路径对这套结构永远选不中（星期竖排，dayRow 恒为 1，过不了 ≥5 门槛），
+     * 所以单独按 DOM 语义抽。这里直接产出结构化 rows，附 layout 标记，Kotlin 侧走专用分支。
+     */
+    /*
+     * 遍历所有 table 的 innerHTML，用全局正则直接抓「xq_N tbody」块。
+     * 诊断已证伪 rawText / textContent / getElementsByTagName 在这套结构上的可靠性，
+     * 所以这里只信 innerHTML 字符串：诊断原文里 `<tbody id="xq_1" style="">` 明明白白。
+     */
+    function urpExtract(tables) {
+      var rows = [], seen = 0, dbg = [];
+      for (var i = 0; i < tables.length; i++) {
+        var html = '';
+        try { html = tables[i].innerHTML || ''; } catch (e) { html = ''; }
+        if (!html || html.length < 100) continue;
+        // 这张表里有没有 xq_N 的 tbody 块？
+        if (html.indexOf('xq_') < 0) continue;
+        // 全局抓所有 <tbody ...>...</tbody>，逐个找 id="xq_N"
+        var tbRe = /<tbody\b([^>]*)>([\s\S]*?)<\/tbody>/gi;
+        var tbm;
+        while ((tbm = tbRe.exec(html)) !== null) {
+          var attrs = tbm[1];
+          var dm = /\bid\s*=\s*["']xq_([1-7])["']/i.exec(attrs);
+          if (!dm) continue;
+          var day = parseInt(dm[1], 10);
+          if (day < 1 || day > 7) continue;
+          seen++;
+          var body = tbm[2];
+          var got = 0;
+          // 这个 tbody 里的所有 <tr>…</tr>
+          var trRe = /<tr\b[^>]*>([\s\S]*?)<\/tr>/gi;
+          var active = null, trm;
+          while ((trm = trRe.exec(body)) !== null) {
+            var rowHtml = trm[1];
+            // 节次 td：id="jc_...-起-止"
+            var jcRe = /<td\b[^>]*\bid\s*=\s*["']jc_\d+-(\d+)-(\d+)["']/i;
+            var jm = jcRe.exec(rowHtml);
+            if (jm) {
+              var s1 = parseInt(jm[1], 10), e1 = parseInt(jm[2], 10);
+              if (s1 >= 1 && s1 <= 12 && e1 >= s1) active = { s: s1, e: e1 };
+            }
+            // 课程 td：含 timetable_con 的那个 td，取它的纯文本
+            var conRe = /<td\b[^>]*>([\s\S]*?)<\/td>/gi;
+            var cm, con = null;
+            while ((cm = conRe.exec(rowHtml)) !== null) {
+              if (/timetable_con/.test(cm[1])) { con = cm[1]; break; }
+            }
+            if (con === null) continue;
+            if (!active) continue;
+            var text = stripTags(con);
+            if (!text || text.replace(/\s/g, '').length === 0) continue;
+            rows.push({ d: day, s: active.s, e: active.e, t: text });
+            got++;
+          }
+          dbg.push('xq_' + day + '=' + got);
+        }
+      }
+      if (seen === 0 || rows.length === 0) return { layout: 'urp_tbody', rows: rows, seen: seen, dbg: dbg, failed: true };
+      return { layout: 'urp_tbody', rows: rows, seen: seen, dbg: dbg };
+    }
+
     var best = null, bestScore = -1, bestIdx = -1, infos = [], geomTries = 0, htmlTries = 0;
     /* 原文最多、却一个字都没取到的那张表 —— 把它的 HTML 原文带回去，一次看清 DOM 结构 */
     var domHtml = '', domHtmlRaw = -1;
@@ -1065,7 +1134,7 @@ class BrowserActivity : AppCompatActivity() {
       /* 记下「原文多、却取不到字」的那张：诊断时把它的 HTML 原文带回去看真实结构 */
       if (rawLen > domHtmlRaw && g.filled === 0) {
         domHtmlRaw = rawLen;
-        try { domHtml = (tables[i].innerHTML || '').slice(0, 6000); } catch (e) { domHtml = ''; }
+        try { domHtml = (tables[i].innerHTML || '').slice(0, 20000); } catch (e) { domHtml = ''; }
       }
       /*
        * 坐标重建的触发条件：表看起来是周课表（≥7 列、≥4 行、有原文），但逐格读到的字比几何算出来的少。
@@ -1143,7 +1212,7 @@ class BrowserActivity : AppCompatActivity() {
       if (score > bestScore) { bestScore = score; best = g; bestIdx = i; }
     }
 
-    var diag = { ver: 7, tables: tables.length, picked: bestIdx, docs: docs.length, list: infos };
+    var diag = { ver: 8, tables: tables.length, picked: bestIdx, docs: docs.length, list: infos };
     if (domHtml) diag.domHtml = domHtml;
     /*
      * 整页有多少字（不含空白、不含 script/style 源码）：判断「页面真的没内容」
@@ -1168,7 +1237,32 @@ class BrowserActivity : AppCompatActivity() {
       diag.picked = bestIdx;
       diag.vertical = true;
     }
+    /*
+     * 正方 URP「每个星期一个 tbody」结构优先：xq_N 的 N 就是星期几，确定性最高。
+     * 只要检测到这套结构且没选到横排周课表（best 的 dayRow < 5），就直接用 urp 结果，
+     * 不给 fallback 的 grid 猜测抢在前面。
+     */
+    var urp = urpExtract(tables);
+    /* urp 的中间状态写进 diag，失败也能看出卡在哪（seen 几个 tbody、每个抽了几门） */
+    if (urp) {
+      diag.urpSeen = urp.seen;
+      diag.urpDbg = urp.dbg.join(' ');
+      diag.urpFailed = !!urp.failed;
+      if (urp.failed) urp = null;
+    }
+    var bestIsHorizontal = best && best.dayRow >= 5;
+    if (urp && !bestIsHorizontal) {
+      diag.urp = true;
+      diag.urpRows = urp.rows.length;
+      diag.picked = -1;
+      return JSON.stringify({ rows: 0, cols: 0, cells: [], layout: 'urp_tbody', urpRows: urp.rows, diag: diag });
+    }
     if (!best) {
+      if (urp) {
+        diag.urp = true;
+        diag.urpRows = urp.rows.length;
+        return JSON.stringify({ rows: 0, cols: 0, cells: [], layout: 'urp_tbody', urpRows: urp.rows, diag: diag });
+      }
       return JSON.stringify({ rows: 0, cols: 0, cells: [], diag: diag });
     }
     best.diag = diag;

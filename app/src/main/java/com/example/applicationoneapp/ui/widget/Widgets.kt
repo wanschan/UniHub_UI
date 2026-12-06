@@ -217,14 +217,35 @@ class TabBar(context: Context) : FrameLayout(context) {
         if (w <= 0 || tabs.isEmpty()) return
         indicator.animate().cancel()
         val tabW = w.toFloat() / tabs.size
-        indicator.layoutParams = LayoutParams(
-            (tabW - gapH * 2).toInt(),
-            (h - gapV * 2).toInt(),
-        ).apply {
+        /*
+         * 不能只改 layoutParams 等下一帧 layout：layout pass 进行中的 requestLayout
+         * 在部分设备（模拟器实测）上不会重跑 measure，indicator 永远保持 0×0，
+         * 选中的黑色药丸就消失了。这里手动 measure + layout 立即生效。
+         */
+        val iw = (tabW - gapH * 2).toInt().coerceAtLeast(1)
+        val ih = (h - gapV * 2).toInt().coerceAtLeast(1)
+        indicator.layoutParams = LayoutParams(iw, ih).apply {
             topMargin = gapV.toInt()
-            leftMargin = 0
+            // leftMargin 必须等于 gapH：onSizeChanged 里手动 layout(gapH,...) 之后，
+            // FrameLayout.onLayout 还会按 LayoutParams 重摆一次，leftMargin=0 会把
+            // 手动摆放覆盖回 x=0，药丸就贴着格子左缘、少掉 gapH 左内缩，看起来不居中。
+            // 这里写对之后，两条路径（手动 layout / 系统布局）结果一致。
+            leftMargin = gapH.toInt()
         }
-        indicator.translationX = tabW * selected + gapH
+        indicator.measure(
+            View.MeasureSpec.makeMeasureSpec(iw, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(ih, View.MeasureSpec.EXACTLY),
+        )
+        layoutIndicator(w)
+    }
+
+    /** 按 selected 位置把指示药丸摆放到位（不含动画；动画由 select() 用 translationX 做） */
+    private fun layoutIndicator(w: Int) {
+        val tabW = w.toFloat() / tabs.size
+        // 药丸固定 layout 在第 0 格，select() 的动画靠 translationX 平移到目标格
+        val lp = indicator.layoutParams
+        indicator.layout(gapH.toInt(), gapV.toInt(), gapH.toInt() + lp.width, gapV.toInt() + lp.height)
+        indicator.translationX = tabW * selected
     }
 
     fun select(index: Int, animate: Boolean = true) {
@@ -235,7 +256,8 @@ class TabBar(context: Context) : FrameLayout(context) {
             tv.typeface = Typeface.create("sans-serif", if (on) Typeface.BOLD else Typeface.NORMAL)
         }
         if (width <= 0) return
-        val target = width.toFloat() / tabs.size * index + gapH
+        /* 药丸 layout 在第 0 格左缘（gapH 处），平移 tabW*index 即落到第 index 格 */
+        val target = width.toFloat() / tabs.size * index
         indicator.animate().cancel()
         if (animate) {
             indicator.animate().translationX(target).setDuration(420)

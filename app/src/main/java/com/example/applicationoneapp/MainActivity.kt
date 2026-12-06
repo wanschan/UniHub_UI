@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.example.applicationoneapp.auth.AuthStore
 import com.example.applicationoneapp.common.StartPrefs
 import com.example.applicationoneapp.data.HomeGroups
+import com.example.applicationoneapp.data.Plugins
 import com.example.applicationoneapp.ui.BrowserActivity
 import com.example.applicationoneapp.ui.CalendarActivity
 import com.example.applicationoneapp.ui.CampusMapActivity
@@ -174,7 +175,11 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         // 从内置浏览器导入完回来，课表数据变了才重画
         if (::timetablePage.isInitialized) timetablePage.reloadIfChanged()
-        if (::homePage.isInitialized) homePage.onHostResume()
+        if (::homePage.isInitialized) {
+            homePage.onHostResume()
+            // 从插件库「获取/移除」后回来，首页插件区同步刷新
+            homePage.refreshGroups()
+        }
     }
 
     override fun onPause() {
@@ -201,9 +206,11 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** 打开二级页面（校园服务 / 浏览器等） */
-    private fun openPage(cls: Class<*>) {
-        startActivity(Intent(this, cls))
+    /** 打开二级页面（校园服务 / 浏览器等）；url 非空时作为浏览器起始页传入 */
+    private fun openPage(cls: Class<*>, url: String? = null) {
+        val i = Intent(this, cls)
+        if (!url.isNullOrBlank()) i.putExtra(BrowserActivity.EXTRA_URL, url)
+        startActivity(i)
         overridePendingTransition(R.anim.route_in, R.anim.route_out)
     }
 
@@ -221,10 +228,12 @@ class MainActivity : AppCompatActivity() {
             HomeGroups.ITEM_CALENDAR -> openPage(CalendarActivity::class.java)
             HomeGroups.ITEM_ROOMS -> openPage(EmptyRoomActivity::class.java)
             HomeGroups.ITEM_BROWSER -> openPage(BrowserActivity::class.java)
-            HomeGroups.ITEM_LOCK -> openPage(SmartLockActivity::class.java)
-            HomeGroups.ITEM_VPN -> toast.show("科学上网 · 即将开放")
+            HomeGroups.ITEM_VPN -> openPage(BrowserActivity::class.java, "https://vpn.czjtu.edu.cn")
             HomeGroups.ITEM_PACKAGE -> toast.show("取件码 · 即将开放")
             HomeGroups.ITEM_GEO -> toast.show("虚拟位置 · 即将开放")
+            Plugins.ID_LOCK -> openPage(SmartLockActivity::class.java)
+            Plugins.ID_MAP -> openPage(CampusMapActivity::class.java)
+            Plugins.ID_TIMETABLE -> openPage(BrowserActivity::class.java)
             else -> toast.show("功能即将开放")
         }
     }
@@ -287,7 +296,10 @@ class MainActivity : AppCompatActivity() {
         from.sheet.animate().translationX(-dir * widthPx).setDuration(420).setInterpolator(path).start()
 
         current = target
-        if (target == 3) mePage.refreshSettings()
+        if (target == 3) {
+            mePage.refreshSettings()
+            mePage.playHeadEntrance()
+        }
     }
 
     private fun snapTo(target: Int) {
@@ -301,6 +313,7 @@ class MainActivity : AppCompatActivity() {
         }
         animating = false
         current = target
+        if (target == 3) mePage.playHeadEntrance()
     }
 }
 

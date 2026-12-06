@@ -469,13 +469,13 @@
   <section class="promo">
     <span class="promo__tag">推荐</span>
     <div class="promo__body">
-      <h3>课程表 Pro · 新学期版</h3>
-      <p>把一整学期的安排收进一张卡，考试周自动置顶，换教室会推送提醒。</p>
-      <div class="promo__meta"><span>UNIHUB 官方</span><span>186 万人在用</span><span>★ 4.9</span></div>
+      <h3>智能门锁 · BLE 测试台</h3>
+      <p>扫描宿舍门锁、枚举特征值、握手开门一条龙，长按可固定常用设备。</p>
+      <div class="promo__meta"><span>UNIHUB 官方</span><span>已适配多款 BLE 锁</span><span>★ 4.8</span></div>
     </div>
     <button class="promo__cta" id="promoBtn">获取插件 →</button>
     <div class="promo__art" aria-hidden="true">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4 2.8 8.6 12 13.2l9.2-4.6L12 4Z"/><path d="M6.5 11v4.3c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V11"/><path d="M20.5 9v5"/></svg>
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
     </div>
     <div class="promo__fine"><span>我们推荐的扩展</span><span>有歧义？联系我们或开发者</span></div>
   </section>
@@ -520,40 +520,14 @@
 <script>
 /* ---------------- 数据 ---------------- */
 const PLUGINS = [
-  {id:'timetable', name:'课程表 Pro', dev:'UniHub 官方', cat:'学习效率', icon:'course', tone:'accent', rating:4.9, reviews:12480, users:186000, date:'2026-05-12', featured:true, tags:['课表同步','考试提醒'], desc:'自动同步教务系统课表，支持周视图、考试周提醒与教室导航，换学期不用手动重录。'},
-  {id:'water', name:'饮水助手', dev:'校园服务组', cat:'校园生活', icon:'water', tone:'ink', rating:4.7, reviews:8932, users:124000, date:'2026-03-08', featured:true, tags:['扫码取水','余额提醒'], desc:'扫码取水、余额不足自动提醒，还能看到每台饮水机的滤芯更换时间。'},
-  {id:'library', name:'图书馆占座', dev:'图管会技术部', cat:'学习效率', icon:'book', tone:'ink', rating:4.8, reviews:6215, users:98000, date:'2026-06-21', featured:true, new:true, tags:['空位查询','预约'], desc:'实时查看各楼层自习室空位，一键预约靠窗座，离座超时会自动释放。'},
-  {id:'express', name:'快递驿站', dev:'菜鸟校园', cat:'实用工具', icon:'package', tone:'ink', rating:4.6, reviews:15204, users:210000, date:'2025-11-03', tags:['到件提醒','取件码'], desc:'到件第一时间推送，取件码集中展示，支持一次查询多个手机号。'},
-  {id:'card', name:'校园卡余额', dev:'UniHub 官方', cat:'校园生活', icon:'card', tone:'ink', rating:4.9, reviews:20116, users:305000, date:'2025-09-18', featured:true, tags:['消费记录','在线充值'], desc:'食堂消费流水、余额不足提醒与在线充值，月度支出自动归类。'},
-  {id:'laundry', name:'洗衣房', dev:'校园服务组', cat:'校园生活', icon:'wash', tone:'ink', rating:4.5, reviews:5430, users:76000, date:'2026-01-26', tags:['设备状态','远程通知'], desc:'查看洗衣机空闲状态，扫码启动，洗好会推送消息，不用守在楼道里等。'},
-  {id:'classroom', name:'空教室查询', dev:'教务助手', cat:'学习效率', icon:'door', tone:'ink', rating:4.7, reviews:3882, users:52000, date:'2026-04-14', tags:['自习','地图导航'], desc:'按教学楼与时段筛选空教室，显示容量和插座情况，点一下直接导航过去。'},
-  {id:'bus', name:'校车时刻表', dev:'后勤车队', cat:'实用工具', icon:'bus', tone:'ink', rating:4.4, reviews:2190, users:31000, date:'2025-12-07', tags:['实时位置','末班车'], desc:'校区班车实时位置与到站预测，末班车前 20 分钟提醒你别错过。'},
-  {id:'grades', name:'成绩查询', dev:'教务助手', cat:'学习效率', icon:'chart', tone:'ink', rating:4.6, reviews:9761, users:143000, date:'2026-02-11', tags:['成绩推送','绩点计算'], desc:'成绩发布第一时间推送，自动算 GPA 和专业排名变化，不用反复刷教务网。'},
-  {id:'bookmarket', name:'二手书市', dev:'学生开源组', cat:'社交娱乐', icon:'tag', tone:'ink', rating:4.8, reviews:7344, users:112000, date:'2026-05-30', tags:['教材交易','ISBN 识别'], desc:'校内教材与考研资料交易，扫码识别 ISBN 自动带出书名和参考价。'},
-  {id:'canteen', name:'食堂点餐', dev:'饮食服务中心', cat:'校园生活', icon:'food', tone:'ink', rating:4.5, reviews:11028, users:168000, date:'2026-03-19', tags:['提前点餐','到窗即取'], desc:'路上就把饭点好，到窗口直接拿，支持口味备注与营养信息查看。'},
-  {id:'cet', name:'四六级倒计时', dev:'英语协会', cat:'学习效率', icon:'clock', tone:'ink', rating:4.9, reviews:4506, users:67000, date:'2026-06-02', new:true, tags:['倒计时','每日单词'], desc:'考试倒计时、每日五词与历年真题推送，支持把目标分数写在锁屏小组件上。'},
-  {id:'campusmap', name:'校园地图', dev:'UniHub 官方', cat:'实用工具', icon:'map', tone:'ink', rating:4.7, reviews:6890, users:94000, date:'2026-04-28', tags:['校内导航','地点收藏'], desc:'完整校内地图与建筑索引，支持 AR 找路，新生报到第一天也不会迷路。'},
-  {id:'checkin', name:'打卡签到', dev:'体育部', cat:'校园生活', icon:'check', tone:'ink', rating:4.3, reviews:3127, users:48000, date:'2025-10-22', tags:['晨跑','积分兑换'], desc:'晨跑与早八打卡，连续签到攒积分，可以换洗衣券和打印额度。'},
-  {id:'network', name:'校园网续费', dev:'网络中心', cat:'实用工具', icon:'wifi', tone:'ink', rating:4.2, reviews:13455, users:198000, date:'2025-08-15', tags:['一键续费','断网重连'], desc:'一键续费与流量查询，掉线自动重连，宿舍开黑再也不怕突然断网。'}
+  {id:'lock', name:'智能门锁', dev:'UniHub 官方', cat:'校园生活', icon:'lock', tone:'accent', rating:4.8, reviews:1024, users:8600, date:'2026-12-01', featured:true, new:true, tags:['BLE 扫描','一键开门','常用设备'], desc:'扫描宿舍门锁并连接，枚举特征值，握手开门一整套测试台，支持长按固定常用设备。'},
+  {id:'map', name:'实景地图', dev:'UniHub 官方', cat:'实用工具', icon:'map', tone:'ink', rating:4.7, reviews:6890, users:94000, date:'2026-04-28', featured:true, tags:['校内导航','3D 校园'], desc:'3D 校园地图与建筑索引，男生宿舍 6F 视角，新生报到第一天也不会迷路。'}
 ];
 
-const CATS = ['全部','精选','校园生活','学习效率','实用工具','社交娱乐'];
+const CATS = ['全部','精选','校园生活','实用工具'];
 const ICONS = {
-  course:'<path d="M12 4 2.8 8.6 12 13.2l9.2-4.6L12 4Z"/><path d="M6.5 11v4.3c0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2V11"/><path d="M20.5 9v5"/>',
-  water:'<path d="M12 3s6 6.6 6 10.5A6 6 0 0 1 6 13.5C6 9.6 12 3 12 3Z"/>',
-  book:'<path d="M4 5.5h6a3 3 0 0 1 3 3V20a3 3 0 0 0-3-3H4V5.5Z"/><path d="M20 5.5h-4a3 3 0 0 0-3 3V20a3 3 0 0 1 3-3h4V5.5Z"/>',
-  package:'<path d="M4 8.2 12 4l8 4.2v7.6L12 20l-8-4.2V8.2Z"/><path d="M4 8.2 12 12.5l8-4.3M12 12.5V20"/>',
-  card:'<rect x="3" y="5.5" width="18" height="13" rx="2.5"/><path d="M3 10h18M7 15h4"/>',
-  wash:'<rect x="4" y="3" width="16" height="18" rx="2.5"/><circle cx="12" cy="13" r="4.2"/><path d="M7.5 6.8h.01M10.5 6.8h.01"/>',
-  wifi:'<path d="M3.5 9a14 14 0 0 1 17 0"/><path d="M6.8 12.6a9 9 0 0 1 10.4 0"/><path d="M10 16a4.3 4.3 0 0 1 4 0"/><circle cx="12" cy="19.4" r="1" fill="currentColor" stroke="none"/>',
-  door:'<path d="M5 21V4.5A1.5 1.5 0 0 1 6.5 3h11A1.5 1.5 0 0 1 19 4.5V21"/><path d="M3.5 21h17"/><circle cx="15.5" cy="12" r="1" fill="currentColor" stroke="none"/>',
-  bus:'<rect x="4" y="4" width="16" height="13" rx="2.5"/><path d="M4 11h16M7 17v2.5M17 17v2.5"/><circle cx="8" cy="14" r="1" fill="currentColor" stroke="none"/><circle cx="16" cy="14" r="1" fill="currentColor" stroke="none"/>',
-  chart:'<path d="M4 20V10M10 20V4M16 20v-7M2.5 20h19"/>',
-  tag:'<path d="M12 3H5a2 2 0 0 0-2 2v7l9 9 9-9-9-9Z"/><circle cx="7.5" cy="7.5" r="1.3"/>',
-  food:'<path d="M6 3v7a2.5 2.5 0 0 0 5 0V3M8.5 3v18"/><path d="M16 3c2 1 3 3.5 3 6.5h-3V3ZM17 9.5V21"/>',
-  clock:'<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/>',
-  map:'<path d="M9 4 3.5 6.2v13.3L9 17.3l6 2.2 5.5-2.2V4L15 6.2 9 4Z"/><path d="M9 4v13.3M15 6.2v13.3"/>',
-  check:'<circle cx="12" cy="12" r="9"/><path d="m8 12.3 2.6 2.6L16.5 9"/>'
+  lock:'<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  map:'<path d="M9 4 3.5 6.2v13.3L9 17.3l6 2.2 5.5-2.2V4L15 6.2 9 4Z"/><path d="M9 4v13.3M15 6.2v13.3"/>'
 };
 
 function iconSvg(key){
@@ -567,15 +541,33 @@ let query = '';
 let sortBy = 'recommend';
 let toastTimer;
 let currentDetail = null;
+/* 安装状态在 App 内走 JS Bridge（写入 Plugins 持久化，首页同步出入口），
+   浏览器预览无桥接时回退 localStorage，保证两端都能跑。 */
+const bridged = !!(window.UniHubPlugins && window.UniHubPlugins.install);
 const installed = new Set(loadInstalled());
 
 function loadInstalled(){
+  if (bridged){
+    const ids = [];
+    for (const p of PLUGINS){
+      try { if (window.UniHubPlugins.installed(p.id) === '1') ids.push(p.id); }
+      catch (e) {}
+    }
+    return ids;
+  }
   try { return JSON.parse(localStorage.getItem('uh-installed') || '[]'); }
   catch (e) { return []; }
 }
 function saveInstalled(){
   try { localStorage.setItem('uh-installed', JSON.stringify([...installed])); }
   catch (e) {}
+}
+function syncNative(id, on){
+  if (!bridged) return;
+  try {
+    if (on) window.UniHubPlugins.install(id);
+    else window.UniHubPlugins.uninstall(id);
+  } catch (e) {}
 }
 function toast(msg){
   const t = document.getElementById('toast');
@@ -650,9 +642,11 @@ function toggleInstall(id){
   if (!p) return;
   if (installed.has(id)){
     installed.delete(id);
+    syncNative(id, false);
     toast('已移除「' + p.name + '」');
   } else {
     installed.add(id);
+    syncNative(id, true);
     toast('已安装「' + p.name + '」');
   }
   saveInstalled();
@@ -747,11 +741,12 @@ document.getElementById('devBtn').addEventListener('click', () => {
   window.location.href = 'plugins-dev.html';
 });
 document.getElementById('promoBtn').addEventListener('click', () => {
-  if (installed.has('timetable')){ toast('课程表 Pro 已安装'); return; }
-  installed.add('timetable');
+  if (installed.has('lock')){ toast('智能门锁 已安装'); return; }
+  installed.add('lock');
+  syncNative('lock', true);
   saveInstalled();
   render();
-  toast('已安装「课程表 Pro」');
+  toast('已安装「智能门锁」');
 });
 
 /* ---------------- 主题 ---------------- */

@@ -10,7 +10,7 @@
 ![minSdk](https://img.shields.io/badge/minSdk-24-3DDC84?logo=android&logoColor=white)
 ![targetSdk](https://img.shields.io/badge/targetSdk-37-3DDC84?logo=android&logoColor=white)
 ![No XML](https://img.shields.io/badge/Layout-XML%20Free-E8663A)
-![version](https://img.shields.io/badge/version-26w49b-E8663A)
+![version](https://img.shields.io/badge/version-26w49c-E8663A)
 ![License](https://img.shields.io/badge/License-未声明-lightgrey)
 
 </div>
@@ -620,22 +620,22 @@ python tools/pages_deploy.py        # 建仓/更新 → 开 Pages → 等构建 
 
 ## 更新公告
 
-### 26w49b · 2026-12-06
+### 26w49c · 2026-12-06
 
-插件库正式上线，智能门锁从「即将开放」变成能连能测的 BLE 工具。
+底部导航选中药丸回到格内居中，并把登录/注册分段、已登录极简启动页、首页「组」体系与编辑组同步、URP tbody 课表导入一并发布。
 
-**新增**
+**修复**
 
-- 插件库：首页「获取插件」进入，黑白极简 + 橙色点缀，分类/搜索/安装/推广轮播，配套开发者文档
-- 智能门锁 BLE 测试台：扫描 → 连接 → 枚举特征值 → 自由发帧；常用设备置顶固定、「只看门锁」过滤
-- 首页「组」体系：常用分组 + 编辑组
+- 黑色选中方块偏右：`TabBar` 指示药丸的 `leftMargin` 从 0 改为 `gapH`，手动摆放与系统布局两条路径一致，药丸正对文字居中
 
 **改进**
 
-- 空闲教室 / 成绩单 / 校历 / 学习资料统一二级页骨架
-- BLE 扫描节流 + 连接重试，密集广播不卡主线程
+- 登录页区分「登录 / 注册」两态；注册时保存昵称
+- 已登录启动时只显示居中图标，不播完整开场动画
+- 首页「组」体系：常用分组 + 编辑组增删，首页实时同步
+- 课表导入新增 URP tbody（每星期一个 `<tbody id="xq_N">`）专用提取器
 
-完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w49b` 表示 2026 年第 49 周的第 2 次更新。
+完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w49c` 表示 2026 年第 49 周的第 3 次更新。
 
 ---
 

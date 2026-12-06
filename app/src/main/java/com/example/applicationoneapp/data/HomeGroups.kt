@@ -17,7 +17,6 @@ object HomeGroups {
     private const val SP = "home_groups"
 
     /** 功能 id。首页点击时按它路由；也是「常用」与各组的增删粒度 */
-    const val ITEM_LOCK = "lock"          // 智能门锁
     const val ITEM_VPN = "vpn"            // 科学上网
     const val ITEM_MATERIALS = "materials" // 资料
     const val ITEM_PACKAGE = "package"    // 取件码
@@ -28,15 +27,15 @@ object HomeGroups {
     const val ITEM_ROOMS = "rooms"        // 空闲教室
     const val ITEM_BROWSER = "browser"    // 课表浏览器
 
-    /** 内置功能目录（id → 展示名）。图标与点击路由在 HomePage 里按 id 映射 */
+    /** 内置功能目录（id → 展示名）。图标与点击路由在 HomePage 里按 id 映射。
+     *  智能门锁已抽成插件（见 data/Plugins），不再属于内置功能。 */
     val CATALOG = listOf(
-        ITEM_LOCK, ITEM_VPN, ITEM_MATERIALS, ITEM_PACKAGE,
+        ITEM_VPN, ITEM_MATERIALS, ITEM_PACKAGE,
         ITEM_MAP, ITEM_GEO, ITEM_GRADES, ITEM_CALENDAR, ITEM_ROOMS, ITEM_BROWSER,
     )
 
     /** 内置功能的中文名 */
     fun title(id: String): String = when (id) {
-        ITEM_LOCK -> "智能门锁"
         ITEM_VPN -> "科学上网"
         ITEM_MATERIALS -> "资料"
         ITEM_PACKAGE -> "取件码"
@@ -51,8 +50,8 @@ object HomeGroups {
 
     // ------------------------------------------------------------ 常用
 
-    /** 「常用」组的默认功能（首页初始只放这 4 个） */
-    private val DEFAULT_FAVORITES = listOf(ITEM_LOCK, ITEM_VPN, ITEM_MATERIALS, ITEM_PACKAGE)
+    /** 「常用」组的默认功能（首页初始为空，功能全靠插件/后续添加） */
+    private val DEFAULT_FAVORITES = emptyList<String>()
 
     private const val KEY_FAVORITES = "favorites"
     private const val KEY_GROUPS = "groups"
@@ -74,21 +73,17 @@ object HomeGroups {
 
     data class Group(val id: String, val title: String, val items: List<String>)
 
-    /** 内置组（除「常用」外可增删的组）。默认给一组「校园服务」 */
-    private fun defaultGroups(): List<Group> = listOf(
-        Group("campus", "校园服务", listOf(ITEM_GRADES, ITEM_CALENDAR, ITEM_ROOMS, ITEM_MATERIALS)),
-    )
+    /** 内置组（除「常用」外可增删的组）。初始为空，功能全靠插件/后续添加 */
+    private fun defaultGroups(): List<Group> = emptyList()
 
-    /** 用户可见的组列表（含常用）。常用固定排第一 */
+    /** 用户可见的组列表。hidden 过滤同时作用于内置组和用户组，否则内置组删不掉 */
     fun groups(ctx: Context): List<Group> {
         val saved = sp(ctx).getString(KEY_GROUPS, null)
         val hidden = decode(sp(ctx).getString(KEY_HIDDEN, null) ?: "")
         val built = if (saved == null) defaultGroups() else {
-            runCatching {
-                decodeGroups(saved).filter { it.id !in hidden }
-            }.getOrElse { defaultGroups() }
+            runCatching { decodeGroups(saved) }.getOrElse { defaultGroups() }
         }
-        return built
+        return built.filter { it.id !in hidden }
     }
 
     /** 保存组（编辑组页面整体覆盖写） */

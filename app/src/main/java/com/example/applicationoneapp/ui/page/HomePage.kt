@@ -18,6 +18,7 @@ import android.widget.TextView
 import com.example.applicationoneapp.common.Pal
 import com.example.applicationoneapp.common.ThemePrefs
 import com.example.applicationoneapp.data.HomeGroups
+import com.example.applicationoneapp.data.Plugins
 import com.example.applicationoneapp.ui.widget.CameraPreview
 import com.example.applicationoneapp.ui.widget.PageShell
 import com.example.applicationoneapp.ui.widget.buildTodayHead
@@ -186,9 +187,12 @@ class HomePage(
         val ctx = context
         toolsGroupsBox.removeAllViews()
 
-        // 常用组：标题 + 编辑 + 功能网格
-        toolsGroupsBox.addView(groupHeader("常用", true))
-        toolsGroupsBox.addView(itemsGrid(HomeGroups.favorites(ctx)))
+        // 常用组：非空才显示标题 + 网格（初始为空时整组隐藏，只留「获取插件」入口）
+        val favs = HomeGroups.favorites(ctx)
+        if (favs.isNotEmpty()) {
+            toolsGroupsBox.addView(groupHeader("常用", true))
+            toolsGroupsBox.addView(itemsGrid(favs))
+        }
 
         // 其余组（用户自定义 / 内置「校园服务」）
         HomeGroups.groups(ctx).forEach { group ->
@@ -198,6 +202,16 @@ class HomePage(
                 LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(24f) },
             )
             toolsGroupsBox.addView(itemsGrid(group.items))
+        }
+
+        // 已安装插件：从插件库「获取」后出现在这里
+        val installed = Plugins.installed(ctx)
+        if (installed.isNotEmpty()) {
+            toolsGroupsBox.addView(
+                groupHeader("插件", false),
+                LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(24f) },
+            )
+            toolsGroupsBox.addView(itemsGrid(installed))
         }
     }
 
@@ -277,7 +291,7 @@ class HomePage(
         }, FrameLayout.LayoutParams(WC, WC).apply { gravity = Gravity.CENTER })
         card.addView(iconBox, LinearLayout.LayoutParams(ctx.sdpI(38f), ctx.sdpI(38f)))
         card.addView(TextView(ctx).apply {
-            text = HomeGroups.title(id)
+            text = itemTitle(id)
             textSize = 16f
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
@@ -287,8 +301,11 @@ class HomePage(
         return card
     }
 
+    /** 卡片标题：功能 id 走 HomeGroups，插件 id 走 Plugins */
+    private fun itemTitle(id: String): String =
+        Plugins.CATALOG[id]?.name ?: HomeGroups.title(id)
+
     private fun iconOf(id: String): Int = when (id) {
-        HomeGroups.ITEM_LOCK -> R.drawable.ic_tool_lock
         HomeGroups.ITEM_VPN -> R.drawable.ic_tool_shield
         HomeGroups.ITEM_MATERIALS -> R.drawable.ic_service_material
         HomeGroups.ITEM_PACKAGE -> R.drawable.ic_tool_package
@@ -298,12 +315,14 @@ class HomePage(
         HomeGroups.ITEM_CALENDAR -> R.drawable.ic_service_calendar
         HomeGroups.ITEM_ROOMS -> R.drawable.ic_service_room
         HomeGroups.ITEM_BROWSER -> R.drawable.ic_course
+        Plugins.ID_LOCK -> R.drawable.ic_tool_lock
+        Plugins.ID_MAP -> R.drawable.ic_tool_map
+        Plugins.ID_TIMETABLE -> R.drawable.ic_course
         else -> R.drawable.ic_tool_map
     }
 
     /** 图标配色（背景色资源, 前景色资源） */
     private fun tintOf(id: String): Pair<Int, Int> = when (id) {
-        HomeGroups.ITEM_LOCK -> R.color.tint_purple_bg to R.color.tint_purple_fg
         HomeGroups.ITEM_VPN -> R.color.tint_clay_bg to R.color.tint_clay_fg
         HomeGroups.ITEM_MATERIALS -> R.color.tint_purple_bg to R.color.tint_purple_fg
         HomeGroups.ITEM_PACKAGE -> R.color.tint_sand_bg to R.color.tint_sand_fg
@@ -313,6 +332,9 @@ class HomePage(
         HomeGroups.ITEM_CALENDAR -> R.color.tint_sage_bg to R.color.tint_sage_fg
         HomeGroups.ITEM_ROOMS -> R.color.tint_sand_bg to R.color.tint_sand_fg
         HomeGroups.ITEM_BROWSER -> R.color.tint_blue_bg to R.color.tint_blue_fg
+        Plugins.ID_LOCK -> R.color.tint_purple_bg to R.color.tint_purple_fg
+        Plugins.ID_MAP -> R.color.tint_blue_bg to R.color.tint_blue_fg
+        Plugins.ID_TIMETABLE -> R.color.tint_clay_bg to R.color.tint_clay_fg
         else -> R.color.tint_blue_bg to R.color.tint_blue_fg
     }
 

@@ -17,6 +17,9 @@
 
     <style name="Theme.UniHub.Splash">
         <item name="android:windowBackground">@color/splash_bg</item>
+        <!-- 启动期间状态栏 / 导航栏直接铺 splash 底色，避免透明导航栏露出黑条 -->
+        <item name="android:statusBarColor">@color/splash_bg</item>
+        <item name="android:navigationBarColor">@color/splash_bg</item>
         <item name="android:windowLightStatusBar">false</item>
         <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
     </style>
