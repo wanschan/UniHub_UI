@@ -207,8 +207,8 @@ class CameraPreview(context: Context) : TextureView(context) {
             else -> 0
         }
         val swapped = rotation == Surface.ROTATION_90 || rotation == Surface.ROTATION_270
-        val bw = if (swapped) size.height.toFloat() else size.width.toFloat()
-        val bh = if (swapped) size.width.toFloat() else size.height.toFloat()
+        var bw = if (swapped) size.height.toFloat() else size.width.toFloat()
+        var bh = if (swapped) size.width.toFloat() else size.height.toFloat()
 
         val matrix = Matrix()
         val viewRect = RectF(0f, 0f, viewW.toFloat(), viewH.toFloat())
@@ -217,6 +217,12 @@ class CameraPreview(context: Context) : TextureView(context) {
         val cy = viewH / 2f
         bufferRect.offset(cx - bufferRect.centerX(), cy - bufferRect.centerY())
         matrix.setRectToRect(viewRect, bufferRect, Matrix.ScaleToFit.FILL)
+
+        // 缓冲方向与控件方向不一致（如模拟器虚拟摄像头输出横屏 buffer）时补转 90°
+        if ((viewH >= viewW) != (bh >= bw)) {
+            val t = bw; bw = bh; bh = t
+        }
+
         val scale = max(viewH / bh, viewW / bw)
         matrix.postScale(scale, scale, cx, cy)
         matrix.postRotate((sensorRotation - displayDeg).toFloat(), cx, cy)

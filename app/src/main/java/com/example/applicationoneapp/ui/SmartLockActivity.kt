@@ -64,19 +64,24 @@ class SmartLockActivity : BasePageActivity() {
         private const val PREFS_NAME = "unihub_lock_fav"
         private const val KEY_FAV = "fav_devices"
 
-        /** 常用设备：MAC|名称，分号分隔 */
-        private fun loadFav(ctx: Context): MutableList<Pair<String, String>> {
+        /** 常用设备：MAC|名称|UUID逗号列表，分号分隔条目 */
+        private fun loadFav(ctx: Context): MutableList<Pair<String, FavDevice>> {
             val raw = ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(KEY_FAV, "") ?: ""
             if (raw.isBlank()) return mutableListOf()
             return raw.split(";").mapNotNull { part ->
                 val i = part.indexOf('|')
-                if (i <= 0) null else part.substring(0, i) to part.substring(i + 1)
+                if (i <= 0) null else {
+                    val mac = part.substring(0, i)
+                    val rest = part.substring(i + 1)
+                    // 兼容旧格式（无 UUID 段）：rest 就是名称
+                    mac to FavDevice.decode(rest)
+                }
             }.toMutableList()
         }
 
-        private fun saveFav(ctx: Context, list: List<Pair<String, String>>) {
-            val raw = list.joinToString(";") { "${it.first}|${it.second}" }
+        private fun saveFav(ctx: Context, list: List<Pair<String, FavDevice>>) {
+            val raw = list.joinToString(";") { "${it.first}|${it.second.encode()}" }
             ctx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .edit().putString(KEY_FAV, raw).apply()
         }
@@ -138,8 +143,30 @@ class SmartLockActivity : BasePageActivity() {
     private lateinit var unlockBtn: AppCompatTextView
     private lateinit var hexInput: AppCompatEditText
 
-    /** 常用设备：MAC → 显示名 */
-    private val favDevices = LinkedHashMap<String, String>()
+    /** 常用设备：MAC → 设备信息（显示名 + 广播特征） */
+    private val favDevices = LinkedHashMap<String, FavDevice>()
+
+    /** 常用设备记录：显示名 + 保存时抓到的广播 UUID 特征 */
+    private data class FavDevice(
+        val name: String,
+        val uuids: List<String> = emptyList(),
+    ) {
+        /** 序列化为 name|uuid1,uuid2（不含 MAC，MAC 作 map key 单独存） */
+        fun encode(): String {
+            val tag = uuids.filter { it.isNotBlank() }.joinToString(",")
+            return if (tag.isEmpty()) name else "$name|$tag"
+        }
+
+        companion object {
+            fun decode(raw: String): FavDevice {
+                val i = raw.indexOf('|')
+                if (i <= 0) return FavDevice(raw)
+                val name = raw.substring(0, i)
+                val uuids = raw.substring(i + 1).split(",").filter { it.isNotBlank() }
+                return FavDevice(name, uuids)
+            }
+        }
+    }
     /** 只显示门锁类设备的开关 */
     private var onlyLock = false
 
@@ -577,7 +604,12 @@ class SmartLockActivity : BasePageActivity() {
             Toast.makeText(this, "已移出常用设备", Toast.LENGTH_SHORT).show()
         } else {
             val name = entry.name?.takeIf { it.isNotBlank() } ?: "门锁"
-            favDevices[mac] = name
+            // 保存时顺带记录广播特征（UUID），方便下次直接按特征识别锁
+            favDevices[mac] = FavDevice(name, entry.uuids.toList())
+            val uuids = entry.uuids
+            if (uuids.isNotEmpty()) {
+                logUi("已固定「$name」并记录 ${uuids.size} 个广播特征")
+            }
             Toast.makeText(this, "已固定「$name」到常用设备", Toast.LENGTH_SHORT).show()
         }
         saveFav(this, favDevices.map { it.key to it.value })
@@ -597,7 +629,8 @@ class SmartLockActivity : BasePageActivity() {
             return
         }
         val box = card().apply { setPadding(sdpI(16f), sdpI(4f), sdpI(16f), sdpI(4f)) }
-        favDevices.entries.forEachIndexed { index, (mac, name) ->
+        favDevices.entries.forEachIndexed { index, (mac, fav) ->
+            val name = fav.name
             if (index > 0) box.addView(hairline())
             val row = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -611,7 +644,10 @@ class SmartLockActivity : BasePageActivity() {
                         setTextColor(0xFFE8663A.toInt())
                     })
                     addView(TextView(this@SmartLockActivity).apply {
-                        text = mac
+                        val uuidTag = if (fav.uuids.isNotEmpty()) {
+                            " · ${fav.uuids.first().takeLast(8)}${if (fav.uuids.size > 1) " +${fav.uuids.size - 1}" else ""}"
+                        } else ""
+                        text = "$mac$uuidTag"
                         mono(11f, Pal.ink3(this@SmartLockActivity))
                         setPadding(0, sdpI(3f), 0, 0)
                     })

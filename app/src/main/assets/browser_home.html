@@ -48,13 +48,6 @@
   <p class="lead">在这里登录学校教务系统，打开「我的课表」页面，然后点底部的<b>导入当前页课表</b>。数据只存在本机。</p>
 
   <div class="card">
-    <h2>先试一次？</h2>
-    <p>两份本地样例页，结构和真实教务系统一致，含合并单元格、一格多课、晚上 9-12 节。用它验证导入链路，不用联网。</p>
-    <button onclick="UniHubBrowser.sampleZf()">打开正方样式课表（9 列 × 12 节）</button>
-    <button class="ghost" onclick="UniHubBrowser.sample()">打开简易课表（7 列 × 8 节）</button>
-  </div>
-
-  <div class="card">
     <h2>导入步骤</h2>
     <ol>
       <li>地址栏输入教务系统网址（http / https 都可以）</li>
@@ -62,7 +55,6 @@
       <li>确认页面上是周课表（顶部有周一…周日）</li>
       <li>点底部「导入当前页课表」</li>
     </ol>
-    <button class="ghost" onclick="UniHubBrowser.home()">回到本页</button>
   </div>
 
   <div class="foot">识别规则：课程名 / 周次（如 1-16周）/ 地点 / 教师 分行书写；<br/>也支持「课程名@地点」的紧凑写法。</div>

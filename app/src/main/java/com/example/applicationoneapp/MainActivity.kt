@@ -13,16 +13,19 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import com.example.applicationoneapp.auth.AuthStore
 import com.example.applicationoneapp.common.StartPrefs
+import com.example.applicationoneapp.data.CirclesApi
 import com.example.applicationoneapp.data.HomeGroups
 import com.example.applicationoneapp.data.Plugins
 import com.example.applicationoneapp.ui.BrowserActivity
 import com.example.applicationoneapp.ui.CalendarActivity
 import com.example.applicationoneapp.ui.CampusMapActivity
+import com.example.applicationoneapp.ui.ComposePostActivity
 import com.example.applicationoneapp.ui.EmptyRoomActivity
 import com.example.applicationoneapp.ui.GradesActivity
 import com.example.applicationoneapp.ui.LoginActivity
 import com.example.applicationoneapp.ui.MaterialsActivity
 import com.example.applicationoneapp.ui.PluginsActivity
+import com.example.applicationoneapp.ui.PostDetailActivity
 import com.example.applicationoneapp.ui.SmartLockActivity
 import com.example.applicationoneapp.common.ThemePrefs
 import com.example.applicationoneapp.ui.page.CirclesPage
@@ -45,6 +48,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pages: List<PageShell>
     private lateinit var mePage: MePage
     private lateinit var timetablePage: TimetablePage
+    private lateinit var circlesPage: CirclesPage
 
     private var current = 0
     private var animating = false
@@ -55,6 +59,25 @@ class MainActivity : AppCompatActivity() {
     private val requestCamera = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
     ) { granted -> homePage.onCameraPermissionResult(granted) }
+
+    // 发布页 / 详情页返回后，若有变更则刷新圈子流
+    private val composeLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        if (result.resultCode == ComposePostActivity.RESULT_PUBLISHED) {
+            circlesPage.refreshFromHost()
+        }
+    }
+
+    private val detailLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        when (result.resultCode) {
+            PostDetailActivity.RESULT_DELETED,
+            PostDetailActivity.RESULT_CHANGED,
+            -> circlesPage.refreshFromHost()
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemePrefs.apply(this)
@@ -125,7 +148,12 @@ class MainActivity : AppCompatActivity() {
             onRequestCamera = { requestCamera.launch(Manifest.permission.CAMERA) },
         )
         timetablePage = TimetablePage(this) { msg -> toast.show(msg) }
-        val circles = CirclesPage(this) { msg -> toast.show(msg) }
+        circlesPage = CirclesPage(
+            this,
+            toast = { msg -> toast.show(msg) },
+            onCompose = { openCompose() },
+            onOpenDetail = { post -> openDetail(post) },
+        )
         mePage = MePage(
             context = this,
             onSettings = { showSheet { it.settings() } },
@@ -134,10 +162,9 @@ class MainActivity : AppCompatActivity() {
             onAbout = { showSheet { it.about() } },
             onPrivacy = { showSheet { it.privacy() } },
             onContact = { showSheet { it.contact() } },
-            onSponsor = { showSheet { it.sponsor() } },
             onVip = { showSheet { it.vip() } },
         )
-        pages = listOf(homePage, timetablePage, circles, mePage)
+        pages = listOf(homePage, timetablePage, circlesPage, mePage)
 
         // 导航条浮在内容上（56 + 底边距 14 + 呼吸 12），页面底部让出这段高度
         pages.forEach { it.setFloatingBarInset(sdpI(82f)) }
@@ -217,6 +244,31 @@ class MainActivity : AppCompatActivity() {
     /** 打开实景地图（首页「校园地图」工具与插件库入口共用） */
     private fun openMap() {
         openPage(CampusMapActivity::class.java)
+    }
+
+    /** 打开发布动态页（从底部抽出） */
+    private fun openCompose() {
+        composeLauncher.launch(Intent(this, ComposePostActivity::class.java))
+        overridePendingTransition(R.anim.slide_in_bottom, 0)
+    }
+
+    /** 打开动态详情页 */
+    private fun openDetail(post: CirclesApi.RemotePost) {
+        val json = org.json.JSONObject().apply {
+            put("id", post.id)
+            put("circle", post.circle)
+            put("authorName", post.authorName)
+            put("ownerId", post.ownerId)
+            put("content", post.content)
+            put("images", org.json.JSONArray(post.images))
+            put("likeCount", post.likeCount)
+            put("commentCount", post.commentCount)
+            put("createdAt", post.createdAt)
+        }
+        val i = Intent(this, PostDetailActivity::class.java)
+        i.putExtra(PostDetailActivity.EXTRA_POST, json.toString())
+        detailLauncher.launch(i)
+        overridePendingTransition(R.anim.route_in, R.anim.route_out)
     }
 
     /** 首页「组」里某个功能被点击，按 id 路由到对应页面或占位提示 */

@@ -5,6 +5,12 @@
     <!-- 登录验证码走 Brevo 事务邮件接口 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- 圈子发布选图：API 33+ 用细分媒体权限，旧版本退回整读 -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission
+        android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+
     <!-- 首页「扫码前往」实时取景 -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
@@ -106,6 +112,19 @@
         <!-- 智能门锁：BLE 扫描 / 连接 / 写帧，实测天猫校园 BLE 锁协议 -->
         <activity
             android:name=".ui.SmartLockActivity"
+            android:exported="false"
+            android:theme="@style/Theme.UniHub" />
+
+        <!-- 圈子：发布动态（底部抽出，支持选图上传） -->
+        <activity
+            android:name=".ui.ComposePostActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.UniHub" />
+
+        <!-- 圈子：动态详情（本人可删除 / 他人可举报） -->
+        <activity
+            android:name=".ui.PostDetailActivity"
             android:exported="false"
             android:theme="@style/Theme.UniHub" />
 

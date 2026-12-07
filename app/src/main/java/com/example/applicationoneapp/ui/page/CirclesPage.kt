@@ -2,30 +2,44 @@ package com.example.applicationoneapp.ui.page
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
+import com.example.applicationoneapp.R
+import com.example.applicationoneapp.auth.AuthStore
 import com.example.applicationoneapp.common.Pal
 import com.example.applicationoneapp.common.ThemePrefs
+import com.example.applicationoneapp.common.Ui
+import com.example.applicationoneapp.common.Ui.dpF
+import com.example.applicationoneapp.common.Ui.mono
+import com.example.applicationoneapp.data.CirclesApi
 import com.example.applicationoneapp.ui.widget.PageShell
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
-import com.example.applicationoneapp.common.Ui.mono
-import com.example.applicationoneapp.common.Ui.dpF
-import com.example.applicationoneapp.common.Ui
-import com.example.applicationoneapp.R
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.Executors
 
-/** 圈子：四个圈子卡片 + 可按圈子筛选、按热度排序的动态流 */
+/** 圈子：四个圈子卡片 + 按圈子筛选、按热度排序的动态流（真实云端数据） */
 @SuppressLint("ViewConstructor")
 class CirclesPage(
     context: Context,
     private val toast: (String) -> Unit,
+    private val onCompose: () -> Unit = {},
+    private val onOpenDetail: (CirclesApi.RemotePost) -> Unit = {},
 ) : PageShell(context) {
 
     private data class Circle(
@@ -38,96 +52,23 @@ class CirclesPage(
         val tagFg: Int,
     )
 
-    private data class Post(
-        val circle: String,
-        val author: String,
-        val initial: String,
-        val avatarBg: Int,
-        val avatarFg: Int,
-        val time: String,
-        val text: String,
-        val likes: Int,
-        val comments: Int,
-        val badge: String? = null,
-        val tag: String? = null,
-        val photo: String? = null,
-        val pinned: Boolean = false,
-    )
-
     private val circles = listOf(
-        Circle("考研互助", "128 人 · 今日 12 条", R.drawable.ic_book, R.color.tint_blue_bg, "#26374F", R.color.tint_blue_bg, R.color.tint_blue_fg),
-        Circle("二手书市", "96 人 · 在售 342 本", R.drawable.ic_books, R.color.tint_sand_bg, "#6A530D", R.color.tint_sand_bg, R.color.tint_sand_fg),
-        Circle("美食探店", "213 人 · 今日 8 条", R.drawable.ic_food, R.color.tint_clay_bg, "#7A3823", R.color.tint_clay_bg, R.color.tint_clay_fg),
-        Circle("电竞开黑", "64 人 · 今晚 3 局", R.drawable.ic_gamepad, R.color.tint_sage_bg, "#255034", R.color.tint_sage_bg, R.color.tint_sage_fg),
+        Circle("考研互助", "备考 · 资料 · 打卡", R.drawable.ic_book, R.color.tint_blue_bg, "#26374F", R.color.tint_blue_bg, R.color.tint_blue_fg),
+        Circle("二手书市", "教材 · 闲置 · 求购", R.drawable.ic_books, R.color.tint_sand_bg, "#6A530D", R.color.tint_sand_bg, R.color.tint_sand_fg),
+        Circle("美食探店", "食堂 · 校外 · 避坑", R.drawable.ic_food, R.color.tint_clay_bg, "#7A3823", R.color.tint_clay_bg, R.color.tint_clay_fg),
+        Circle("电竞开黑", "组队 · 赛事 · 心得", R.drawable.ic_gamepad, R.color.tint_sage_bg, "#255034", R.color.tint_sage_bg, R.color.tint_sage_fg),
     )
 
-    private val posts = listOf(
-        Post(
-            "考研互助", "学习委员·阿哲", "哲", R.color.tint_blue_bg, R.color.tint_blue_fg,
-            "置顶", "【25 考研互助·置顶】图书馆四楼靠窗那排从下周起开放到 22:30。想一起固定座位的同学在这条下面接龙，按回复顺序排，别再私聊占座了。",
-            86, 31, badge = "圈主", tag = "公告", pinned = true,
-        ),
-        Post(
-            "考研互助", "小满", "满", R.color.tint_rose_bg, R.color.tint_rose_fg,
-            "12 分钟前", "求 408 数据结构真题（19–24 年）PDF，最好带答案。我可以拿自己整理的王道笔记换，笔记按章节标了高频考点，背面还有手写的时间线。",
-            24, 6, tag = "资料互换",
-        ),
-        Post(
-            "考研互助", "橘子汽水", "橘", R.color.tint_clay_bg, R.color.tint_clay_fg,
-            "29 分钟前", "政治强化今天开始刷 1000 题。发现一个笨办法挺好用：每做完 20 题就把错选项抄在便签上贴错题本，一周下来哪一章薄弱一眼就看得出来。",
-            17, 4, tag = "打卡", photo = "今日刷题 · 3 张",
-        ),
-        Post(
-            "二手书市", "旧书摊主", "书", R.color.tint_sand_bg, R.color.tint_sand_fg,
-            "38 分钟前", "出《计算机网络》第八版 + 配套习题册，九成新无笔记，25 元自提，本部宿舍楼下。另外送一张自己画的 TCP 状态机图，复习直接用。",
-            11, 3, tag = "教材",
-        ),
-        Post(
-            "二手书市", "不打烊", "不打", R.color.tint_purple_bg, R.color.tint_purple_fg,
-            "1 小时前", "收一本《线性代数》同济七版，要求无明显水渍，价格好说。今晚能在本部交易，或者放快递柜我自取。",
-            6, 8, tag = "求购",
-        ),
-        Post(
-            "二手书市", "阿禾", "禾", R.color.tint_sage_bg, R.color.tint_sage_fg,
-            "2 小时前", "毕业清仓，台灯、小桌板、收纳箱、考研凳一套全出，打包 60 带走。东西都在 6 栋 302，先看图再决定，不包送。",
-            19, 12, tag = "生活用品", photo = "宿舍实拍 · 5 张",
-        ),
-        Post(
-            "美食探店", "干饭第一名", "饭", R.color.tint_clay_bg, R.color.tint_clay_fg,
-            "1 小时前", "三食堂二楼新开的砂锅窗口，砂锅鸡 15 元管饱，加面不要钱，汤能喝光。避开 12:10–12:30 的高峰，不然要排到门口。",
-            46, 12, tag = "食堂", photo = "砂锅鸡 · 2 张",
-        ),
-        Post(
-            "美食探店", "甜粽子", "甜", R.color.tint_rose_bg, R.color.tint_rose_fg,
-            "3 小时前", "西门外那条街新开了家手作酸奶，无糖口味不齁，10 元一杯能续一次。老板说凭学生证第二杯半价，我试过了确实行。",
-            28, 9, tag = "校外",
-        ),
-        Post(
-            "美食探店", "早八人", "早", R.color.tint_sand_bg, R.color.tint_sand_fg,
-            "昨天 21:40", "东区早餐铺的酱香饼涨价到 4 元了，但还是比外卖便宜。六点半去不用排队，七点后基本卖完，别跑空。",
-            15, 5, tag = "避坑",
-        ),
-        Post(
-            "电竞开黑", "打野位", "野", R.color.tint_sage_bg, R.color.tint_sage_fg,
-            "2 小时前", "今晚 8 点 5v5，缺一个打野，段位钻石以上，能开麦。宿舍 302 集合，输了的人明天请大家喝奶茶，别鸽。",
-            8, 9, tag = "组队",
-        ),
-        Post(
-            "电竞开黑", "电竞社", "社", R.color.tint_blue_bg, R.color.tint_blue_fg,
-            "昨天 19:15", "校联赛小组赛名单出了，我们下周一对阵信息院。想来现场帮忙的周六晚七点训练室集合，负责记数据和拍照的也缺人。",
-            33, 14, badge = "社团", tag = "赛事", photo = "赛程表 · 1 张",
-        ),
-        Post(
-            "电竞开黑", "峡谷路人王", "峡", R.color.tint_purple_bg, R.color.tint_purple_fg,
-            "昨天 16:02", "发现一个五排默契小技巧：开局先把各自常玩的位置发群里，别到选英雄才抢。我们已经连赢四把了，阵容一乱就输。",
-            12, 7, tag = "心得",
-        ),
+    private val avatarPalette = listOf(
+        R.color.tint_blue_bg to R.color.tint_blue_fg,
+        R.color.tint_rose_bg to R.color.tint_rose_fg,
+        R.color.tint_clay_bg to R.color.tint_clay_fg,
+        R.color.tint_sand_bg to R.color.tint_sand_fg,
+        R.color.tint_purple_bg to R.color.tint_purple_fg,
+        R.color.tint_sage_bg to R.color.tint_sage_fg,
     )
 
     private val cardViews = mutableListOf<LinearLayout>()
-    private val postViews = mutableListOf<View>()
-    private val likeViews = mutableListOf<TextView>()
-    private val liked = mutableSetOf<Int>()
     private lateinit var feedTitle: TextView
     private lateinit var feedAll: TextView
     private lateinit var feed: LinearLayout
@@ -135,11 +76,20 @@ class CirclesPage(
     private lateinit var sortHot: TextView
     private var active: String? = null
     private var hotSort = false
+    private var loading = false
+
+    // 当前展示的远程数据
+    private var remotePosts: List<CirclesApi.RemotePost> = emptyList()
+    private val likedIds = mutableSetOf<Long>()
+
+    private val executor = Executors.newSingleThreadExecutor()
 
     init {
         buildHead()
         setBodyPadding(20f, bottom = 30f, top = 4f)
         buildBody()
+        enablePullRefresh { reload() }
+        reload()
     }
 
     private fun buildHead() {
@@ -230,12 +180,6 @@ class CirclesPage(
         // ---- 动态列表
         feed = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         root.addView(feed, LinearLayout.LayoutParams(MP, WC))
-        posts.indices.forEach { i ->
-            val v = postCard(i)
-            postViews.add(v)
-            likeViews.add((v as ViewGroup).findViewWithTag("like") as TextView)
-        }
-        renderFeed()
     }
 
     private fun sortPill(label: String, on: Boolean): TextView = TextView(context).apply {
@@ -266,9 +210,9 @@ class CirclesPage(
             }
             elevation = if (ThemePrefs.isDark(ctx)) 0f else Ui.dpF(ctx, 2.5f)
             isClickable = true
-            setOnClickListener { toast("发布动态 · 输入面板即将开放") }
+            setOnClickListener { onCompose() }
             addView(TextView(ctx).apply {
-                text = "我"
+                text = AuthStore.initial(ctx)
                 textSize = 13f
                 gravity = Gravity.CENTER
                 setTextColor(Ui.color(ctx, R.color.tint_blue_fg))
@@ -290,6 +234,45 @@ class CirclesPage(
         }
     }
 
+    // ---------------- 删除动态 ----------------
+
+    private fun confirmDelete(post: CirclesApi.RemotePost) {
+        val ctx = context
+        val dlg = android.app.AlertDialog.Builder(ctx)
+            .setTitle("删除动态")
+            .setMessage("删除后不可恢复，确定要删除这条动态吗？")
+            .setPositiveButton("删除") { _, _ -> doDelete(post) }
+            .setNegativeButton("取消", null)
+            .create()
+        dlg.show()
+    }
+
+    private fun doDelete(post: CirclesApi.RemotePost) {
+        val ctx = context
+        toast("删除中…")
+        executor.execute {
+            try {
+                val ownerId = AuthStore.email(ctx).ifBlank { "anonymous" }
+                CirclesApi.delete(post.id, ownerId)
+                ctx.mainHandler().post {
+                    toast("已删除")
+                    reload()
+                }
+            } catch (e: Exception) {
+                ctx.mainHandler().post { toast("删除失败：${e.message}") }
+            }
+        }
+    }
+
+    private fun Context.mainHandler() = android.os.Handler(android.os.Looper.getMainLooper())
+
+    /** 宿主 Activity onResume 时调用：从发布页 / 详情页返回后刷新列表 */
+    fun refreshFromHost() {
+        reload()
+    }
+
+    // ---------------- 圈子卡片 ----------------
+
     private fun circleCard(circle: Circle): LinearLayout {
         val ctx = context
         val card = LinearLayout(ctx).apply {
@@ -301,7 +284,6 @@ class CirclesPage(
             isClickable = true
             setOnClickListener {
                 applyCircle(if (active == circle.name) null else circle.name)
-                toast(if (active == circle.name) "「${circle.name}」里的新消息" else "已显示全部圈子")
             }
             pressFeedback(0.965f)
         }
@@ -337,15 +319,19 @@ class CirclesPage(
         }
     }
 
-    private fun postCard(index: Int): View {
+    // ---------------- 动态卡片 ----------------
+
+    private fun postCard(post: CirclesApi.RemotePost): View {
         val ctx = context
-        val post = posts[index]
-        val circle = circles.first { it.name == post.circle }
+        val circle = circles.firstOrNull { it.name == post.circle } ?: circles.first()
+        val avatar = avatarPalette[(post.ownerId.hashCode() and Int.MAX_VALUE) % avatarPalette.size]
+        val isMine = post.ownerId == (AuthStore.email(ctx).ifBlank { "anonymous" })
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.sdpI(15f), ctx.sdpI(14f), ctx.sdpI(15f), ctx.sdpI(13f))
             background = Ui.rounded(ctx, Pal.card(ctx), 18f)
-            tag = "post$index"
+            isClickable = true
+            setOnClickListener { onOpenDetail(post) }
         }
 
         // 作者行
@@ -355,69 +341,73 @@ class CirclesPage(
         }
         card.addView(top, LinearLayout.LayoutParams(MP, WC).apply { bottomMargin = ctx.sdpI(10f) })
         top.addView(TextView(ctx).apply {
-            text = post.initial
+            text = post.authorName.ifBlank { "?" }.take(1)
             textSize = 13f
             gravity = Gravity.CENTER
-            setTextColor(Ui.color(ctx, post.avatarFg))
-            background = Ui.oval(Ui.color(ctx, post.avatarBg))
+            setTextColor(Ui.color(ctx, avatar.second))
+            background = Ui.oval(Ui.color(ctx, avatar.first))
         }, LinearLayout.LayoutParams(ctx.sdpI(34f), ctx.sdpI(34f)))
         top.addView(LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.sdpI(10f), 0, 0, 0)
-            addView(LinearLayout(ctx).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(TextView(ctx).apply {
-                    text = post.author
-                    textSize = 14.5f
-                    typeface = Typeface.create("sans-serif", Typeface.BOLD)
-                    setTextColor(Pal.ink(ctx))
-                })
-                if (post.badge != null) {
-                    addView(TextView(ctx).apply {
-                        text = post.badge
-                        textSize = 10f
-                        setPadding(ctx.sdpI(5f), ctx.sdpI(2f), ctx.sdpI(5f), ctx.sdpI(2f))
-                        setTextColor(Ui.color(ctx, R.color.tint_clay_fg))
-                        background = Ui.rounded(ctx, Ui.color(ctx, R.color.tint_clay_bg), 999f)
-                    }, LinearLayout.LayoutParams(WC, WC).apply { leftMargin = ctx.sdpI(6f) })
-                }
+            addView(TextView(ctx).apply {
+                text = post.authorName.ifBlank { "同学" }
+                textSize = 14.5f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                setTextColor(Pal.ink(ctx))
             })
             addView(TextView(ctx).apply {
-                text = if (post.pinned) "置顶 · ${post.time}" else post.time
+                text = friendlyTime(post.createdAt)
                 mono(10.5f)
                 setTextColor(Ui.color(ctx, R.color.ink_3))
                 setPadding(0, ctx.sdpI(3f), 0, 0)
             })
         }, LinearLayout.LayoutParams(0, WC, 1f))
+        // 本人「删除」/ 他人「举报」入口（右上角）
         top.addView(TextView(ctx).apply {
-            text = "···"
-            textSize = 15f
-            setTextColor(Ui.color(ctx, R.color.ink_4))
-            setPadding(ctx.sdpI(8f), 0, 0, 0)
+            text = if (isMine) "删除" else "举报"
+            textSize = 11.5f
+            setTextColor(Ui.color(ctx, if (isMine) R.color.tint_clay_fg else R.color.ink_3))
+            setPadding(ctx.sdpI(8f), ctx.sdpI(4f), ctx.sdpI(4f), ctx.sdpI(4f))
             isClickable = true
-            setOnClickListener { toast("举报 / 不感兴趣") }
+            setOnClickListener {
+                if (isMine) confirmDelete(post) else toast("已收到举报，我们会尽快处理")
+            }
+            pressFeedback(0.9f)
         })
 
         card.addView(TextView(ctx).apply {
-            text = post.text
+            text = post.content
             textSize = 14.5f
             setTextColor(Ui.color(ctx, R.color.ink_2))
             setLineSpacing(0f, 1.55f)
         })
 
-        if (post.photo != null) {
-            card.addView(FrameLayout(ctx).apply {
-                setPadding(0, 0, 0, 0)
+        // 图片：显示首图（异步加载），多图显示张数角标
+        if (post.images.isNotEmpty()) {
+            val photoBox = FrameLayout(ctx).apply {
                 background = Ui.rounded(ctx, Ui.color(ctx, circle.bg), 14f)
-                addView(TextView(ctx).apply {
-                    text = "▧   ${post.photo}"
-                    mono(12f)
-                    letterSpacing = 0.03f
-                    setTextColor(circle.fgNameColor())
-                    gravity = Gravity.CENTER
-                }, FrameLayout.LayoutParams(MP, MP).apply { gravity = Gravity.CENTER })
-            }, LinearLayout.LayoutParams(MP, ctx.sdpI(96f)).apply { topMargin = ctx.sdpI(12f) })
+                isClickable = true
+                setOnClickListener { onOpenDetail(post) }
+            }
+            val imgView = ImageView(ctx).apply {
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
+            photoBox.addView(imgView, FrameLayout.LayoutParams(MP, MP))
+            if (post.images.size > 1) {
+                photoBox.addView(TextView(ctx).apply {
+                    text = "1 / ${post.images.size}"
+                    mono(11f)
+                    setTextColor(Color.WHITE)
+                    background = Ui.rounded(ctx, Color.argb(150, 0, 0, 0), 999f)
+                    setPadding(ctx.sdpI(8f), ctx.sdpI(3f), ctx.sdpI(8f), ctx.sdpI(3f))
+                }, FrameLayout.LayoutParams(WC, WC).apply {
+                    gravity = Gravity.BOTTOM or Gravity.END
+                    setMargins(0, 0, ctx.sdpI(8f), ctx.sdpI(8f))
+                })
+            }
+            card.addView(photoBox, LinearLayout.LayoutParams(MP, ctx.sdpI(150f)).apply { topMargin = ctx.sdpI(12f) })
+            loadImage(post.images[0], imgView)
         }
 
         val foot = LinearLayout(ctx).apply {
@@ -433,79 +423,106 @@ class CirclesPage(
             setTextColor(Ui.color(ctx, circle.tagFg))
             background = Ui.rounded(ctx, Ui.color(ctx, circle.tagBg), 999f)
         })
-        if (post.tag != null) {
-            foot.addView(TextView(ctx).apply {
-                text = "# ${post.tag}"
-                mono(10.5f)
-                setTextColor(Ui.color(ctx, R.color.ink_3))
-                setPadding(ctx.sdpI(10f), 0, 0, 0)
-            })
-        }
         foot.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
 
+        val liked = likedIds.contains(post.id)
         val like = TextView(ctx).apply {
-            tag = "like"
-            text = "♡ ${post.likes}"
+            text = if (liked) "♥ ${post.likeCount}" else "♡ ${post.likeCount}"
             mono(11.5f)
-            setTextColor(Ui.color(ctx, R.color.ink_3))
+            setTextColor(if (liked) Ui.color(ctx, R.color.accent) else Ui.color(ctx, R.color.ink_3))
             setPadding(ctx.sdpI(10f), ctx.sdpI(4f), ctx.sdpI(10f), ctx.sdpI(4f))
             isClickable = true
-            setOnClickListener { toggleLike(index) }
+            setOnClickListener { toggleLike(post, this) }
             pressFeedback(0.9f)
         }
         foot.addView(like)
         foot.addView(TextView(ctx).apply {
-            text = "💬 ${post.comments}"
+            text = "💬 ${post.commentCount}"
             mono(11.5f)
             setTextColor(Ui.color(ctx, R.color.ink_3))
             setPadding(ctx.sdpI(8f), ctx.sdpI(4f), 0, ctx.sdpI(4f))
-            isClickable = true
-            setOnClickListener { toast("共 ${post.comments} 条评论") }
-            pressFeedback(0.9f)
         })
         return card
     }
 
-    /** circle.fgName 存的是十六进制字符串，直接解析成 ARGB，不能再经 Ui.color 走资源查找 */
-    private fun Circle.fgNameColor(): Int = Color.parseColor(fgName)
+    private fun friendlyTime(iso: String): String {
+        if (iso.isBlank()) return ""
+        return try {
+            val fmt = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US)
+            val t = fmt.parse(iso.substringBefore('.').replace("Z", "")) ?: return ""
+            val diff = System.currentTimeMillis() - t.time
+            when {
+                diff < 60_000 -> "刚刚"
+                diff < 3_600_000 -> "${diff / 60_000} 分钟前"
+                diff < 86_400_000 -> "${diff / 3_600_000} 小时前"
+                else -> SimpleDateFormat("M月d日", Locale.CHINA).format(t)
+            }
+        } catch (e: Exception) {
+            ""
+        }
+    }
 
-    private fun toggleLike(index: Int) {
-        val post = posts[index]
-        val on = !liked.contains(index)
-        if (on) liked.add(index) else liked.remove(index)
-        likeViews[index].text = if (on) "♥ ${post.likes + 1}" else "♡ ${post.likes}"
-        likeViews[index].setTextColor(
-            if (on) Ui.color(context, R.color.accent) else Ui.color(context, R.color.ink_3),
-        )
-        toast(if (on) "已点赞" else "已取消点赞")
+    // ---------------- 图片加载 ----------------
+
+    private fun loadImage(url: String, target: ImageView) {
+        executor.execute {
+            try {
+                val conn = URL(url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 15_000
+                conn.instanceFollowRedirects = true
+                val bmp = BitmapFactory.decodeStream(conn.inputStream)
+                conn.disconnect()
+                if (bmp != null) {
+                    target.post { target.setImageBitmap(bmp) }
+                }
+            } catch (e: Exception) {
+                // 图片加载失败静默降级，保留占位底色
+            }
+        }
+    }
+
+    // ---------------- 交互 ----------------
+
+    private fun toggleLike(post: CirclesApi.RemotePost, view: TextView) {
+        val ctx = context
+        if (!AuthStore.isLoggedIn(ctx)) {
+            toast("请先登录")
+            return
+        }
+        val target = !likedIds.contains(post.id)
+        val ownerId = AuthStore.email(ctx).ifBlank { "anonymous" }
+        // 先乐观更新 UI
+        val base = post.likeCount
+        if (target) likedIds.add(post.id) else likedIds.remove(post.id)
+        view.text = if (target) "♥ ${base + 1}" else "♡ ${base.coerceAtLeast(1) - 1}"
+        view.setTextColor(if (target) Ui.color(ctx, R.color.accent) else Ui.color(ctx, R.color.ink_3))
+        executor.execute {
+            try {
+                val n = CirclesApi.like(post.id, ownerId, target)
+                ctx.mainHandler().post {
+                    val real = remotePosts.firstOrNull { it.id == post.id }
+                    view.text = if (target) "♥ $n" else "♡ $n"
+                    if (target) likedIds.add(post.id) else likedIds.remove(post.id)
+                }
+            } catch (e: Exception) {
+                ctx.mainHandler().post {
+                    // 回滚
+                    if (target) likedIds.remove(post.id) else likedIds.add(post.id)
+                    view.text = if (likedIds.contains(post.id)) "♥ $base" else "♡ $base"
+                    toast("操作失败：${e.message}")
+                }
+            }
+        }
     }
 
     private fun setSort(hot: Boolean) {
         hotSort = hot
         sortLatest.setOn(!hot)
         sortHot.setOn(hot)
-        renderFeed()
+        reload()
     }
 
-    private fun renderFeed() {
-        val order = posts.indices.filter { i -> active == null || posts[i].circle == active }
-            .let { list ->
-                if (hotSort) list.sortedByDescending { posts[it].likes } else list
-            }
-        feed.removeAllViews()
-        order.forEach { i ->
-            val v = postViews[i]
-            feed.addView(v, LinearLayout.LayoutParams(MP, WC).apply { bottomMargin = context.sdpI(10f) })
-        }
-        feedTitle.text = when {
-            active != null && hotSort -> "「$active」热门动态"
-            active != null -> "「$active」最新动态"
-            hotSort -> "热门动态"
-            else -> "最新动态"
-        }
-    }
-
-    /** 点卡片筛选动态 */
     private fun applyCircle(name: String?) {
         active = name
         cardViews.forEach { card ->
@@ -513,9 +530,63 @@ class CirclesPage(
             card.background = circleBg(circle?.name != null && circle.name == name)
         }
         feedAll.visibility = if (name == null) View.GONE else View.VISIBLE
-        renderFeed()
+        reload()
+    }
+
+    // ---------------- 数据加载 ----------------
+
+    private fun reload() {
+        if (loading) return
+        loading = true
+        val ctx = context
+        val circle = active
+        val hot = hotSort
+        executor.execute {
+            try {
+                val posts = CirclesApi.listPosts(circle, if (hot) "hot" else "latest")
+                ctx.mainHandler().post {
+                    loading = false
+                    remotePosts = posts
+                    likedIds.clear()
+                    renderFeed()
+                }
+            } catch (e: Exception) {
+                ctx.mainHandler().post {
+                    loading = false
+                    remotePosts = emptyList()
+                    renderFeed()
+                    toast("加载失败：${e.message}")
+                }
+            }
+        }
+    }
+
+    private fun renderFeed() {
+        val ctx = context
+        feed.removeAllViews()
+        if (remotePosts.isEmpty()) {
+            feed.addView(TextView(ctx).apply {
+                text = "还没有动态，来发第一条吧"
+                textSize = 14f
+                gravity = Gravity.CENTER
+                setTextColor(Ui.color(ctx, R.color.ink_3))
+                setPadding(0, ctx.sdpI(40f), 0, ctx.sdpI(40f))
+            }, LinearLayout.LayoutParams(MP, WC))
+        } else {
+            remotePosts.forEach { p ->
+                feed.addView(postCard(p), LinearLayout.LayoutParams(MP, WC).apply { bottomMargin = ctx.sdpI(10f) })
+            }
+        }
+        feedTitle.text = when {
+            active != null && hotSort -> "「$active」热门动态"
+            active != null -> "「$active」最新动态"
+            hotSort -> "热门动态"
+            else -> "最新动态"
+        }
+        finishRefresh()
     }
 }
+
 // 布局常量（避免与 import 的同名符号冲突）
 // -1 / -2 即 MATCH_PARENT / WRAP_CONTENT，写成字面量才能声明成 const
 private const val MP = -1

@@ -39,11 +39,9 @@ class MePage(
     private val onAbout: () -> Unit,
     private val onPrivacy: () -> Unit,
     private val onContact: () -> Unit,
-    private val onSponsor: () -> Unit,
     private val onVip: () -> Unit,
 ) : PageShell(context) {
 
-    private lateinit var settingsVal: TextView
     private lateinit var moreBlock: LinearLayout
     private lateinit var moreChev: TextView
     private lateinit var avatarView: TextView
@@ -58,9 +56,7 @@ class MePage(
     private val dark get() = ThemePrefs.isDark(context)
 
     fun refreshSettings() {
-        if (::settingsVal.isInitialized) {
-            settingsVal.text = ThemePrefs.settingsSummary(context)
-        }
+        // 设置行不再显示右侧摘要，保留空实现以兼容外部调用
     }
 
     /** 进入本页时，头部（头像 / Hello / 昵称 / 邮箱 / 齿轮）从上方降下 */
@@ -125,15 +121,6 @@ class MePage(
                     addView(nameView, LinearLayout.LayoutParams(MP, WC))
                     addView(emailView, LinearLayout.LayoutParams(MP, WC))
                 }, LinearLayout.LayoutParams(0, WC, 1f))
-                // 右侧齿轮：点开设置
-                addView(ImageView(ctx).apply {
-                    setImageResource(R.drawable.ic_settings)
-                    setColorFilter(Ui.color(ctx, R.color.ink_4), android.graphics.PorterDuff.Mode.SRC_IN)
-                    setPadding(ctx.sdpI(8f), ctx.sdpI(8f), ctx.sdpI(4f), ctx.sdpI(8f))
-                    isClickable = true
-                    setOnClickListener { onSettings() }
-                    pressFeedback(0.92f)
-                }, LinearLayout.LayoutParams(ctx.sdpI(38f), ctx.sdpI(38f)))
                 isClickable = true
                 setOnClickListener { rename() }
                 pressFeedback(0.985f)
@@ -187,7 +174,7 @@ class MePage(
         }
         root.addView(menu, LinearLayout.LayoutParams(MP, WC))
 
-        menu.addView(menuRow(R.drawable.ic_settings, "全局设置", null, "settings") { onSettings() })
+        menu.addView(menuRow(R.drawable.ic_settings, "全局设置", null, null) { onSettings() })
         menu.addView(rowDivider())
         menu.addView(menuRow(R.drawable.ic_more_dots, "编辑组", null, null) { onEditGroups() })
         menu.addView(rowDivider())
@@ -209,8 +196,6 @@ class MePage(
         moreBlock.addView(subRow("联系我们") { onContact() })
         moreBlock.addView(subDivider())
 
-        menu.addView(sponsorRow())
-        menu.addView(rowDivider())
         menu.addView(logoutRow())
         refreshSettings()
 
@@ -255,7 +240,6 @@ class MePage(
             setTextColor(Ui.color(ctx, R.color.ink_3))
         }
         row.addView(valView, LinearLayout.LayoutParams(WC, WC))
-        if (key == "settings") settingsVal = valView
         val chev = TextView(ctx).apply {
             text = "›"
             textSize = 17f
@@ -286,35 +270,6 @@ class MePage(
                 setTextColor(Ui.color(ctx, R.color.ink_4))
             })
         }
-    }
-
-    private fun sponsorRow(): View {
-        val ctx = context
-        val row = LinearLayout(ctx).apply {
-            orientation = HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(0, ctx.sdpI(16f), 0, ctx.sdpI(16f))
-            isClickable = true
-            setOnClickListener { onSponsor() }
-        }
-        row.addView(TextView(ctx).apply {
-            text = "♥"
-            textSize = 17f
-            setTextColor(Pal.accent(ctx))
-            gravity = Gravity.CENTER
-        }, LinearLayout.LayoutParams(ctx.sdpI(20f), ctx.sdpI(20f)))
-        row.addView(TextView(ctx).apply {
-            text = "赞助"
-            textSize = 15.5f
-            setTextColor(Pal.ink(ctx))
-            setPadding(ctx.sdpI(11f), 0, 0, 0)
-        }, LinearLayout.LayoutParams(0, WC, 1f))
-        row.addView(TextView(ctx).apply {
-            text = "›"
-            textSize = 17f
-            setTextColor(Ui.color(ctx, R.color.ink_4))
-        })
-        return row
     }
 
     private fun logoutRow(): View {

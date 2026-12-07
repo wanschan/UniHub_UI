@@ -4,7 +4,9 @@ import androidx.core.content.edit
 import android.app.Activity
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
+import java.util.Locale
 
 /**
  * 主题 / 语言偏好：与参考稿一致，支持 亮色 / 暗色 / 跟随系统，
@@ -36,8 +38,9 @@ object ThemePrefs {
         apply(ctx)
     }
 
-    /** 在 Activity 创建前调用，保证首屏不闪白 */
+    /** 在 Activity 创建前调用，保证首屏不闪白，并应用语言 */
     fun apply(ctx: Context) {
+        applyLocale(ctx)
         AppCompatDelegate.setDefaultNightMode(
             when (theme(ctx)) {
                 DARK -> AppCompatDelegate.MODE_NIGHT_YES
@@ -45,6 +48,24 @@ object ThemePrefs {
                 else -> AppCompatDelegate.MODE_NIGHT_NO
             }
         )
+    }
+
+    /** 把语言偏好真正落到 App 的 Locale 上，recreate 后全局文案随之切换 */
+    fun applyLocale(ctx: Context) {
+        val lang = lang(ctx)
+        val locale = when (lang) {
+            "zh" -> Locale.SIMPLIFIED_CHINESE
+            "en" -> Locale.US
+            else -> Locale.getDefault() // 跟随系统
+        }
+        val config = Configuration(ctx.resources.configuration)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            config.setLocale(locale)
+        } else {
+            @Suppress("DEPRECATION")
+            config.locale = locale
+        }
+        ctx.resources.updateConfiguration(config, ctx.resources.displayMetrics)
     }
 
     fun isDark(context: Context): Boolean {

@@ -10,7 +10,7 @@
 ![minSdk](https://img.shields.io/badge/minSdk-24-3DDC84?logo=android&logoColor=white)
 ![targetSdk](https://img.shields.io/badge/targetSdk-37-3DDC84?logo=android&logoColor=white)
 ![No XML](https://img.shields.io/badge/Layout-XML%20Free-E8663A)
-![version](https://img.shields.io/badge/version-26w49c-E8663A)
+![version](https://img.shields.io/badge/version-26w49d-E8663A)
 ![License](https://img.shields.io/badge/License-未声明-lightgrey)
 
 </div>
@@ -620,22 +620,26 @@ python tools/pages_deploy.py        # 建仓/更新 → 开 Pages → 等构建 
 
 ## 更新公告
 
-### 26w49c · 2026-12-06
+### 26w49d · 2026-12-07
 
-底部导航选中药丸回到格内居中，并把登录/注册分段、已登录极简启动页、首页「组」体系与编辑组同步、URP tbody 课表导入一并发布。
+课表新增「正在上课 / 即将上课」实时状态板块（华文中宋、居中、长按置顶），首页组体系收敛为纯插件驱动，内置测试项全部移除。
 
-**修复**
+**新增**
 
-- 黑色选中方块偏右：`TabBar` 指示药丸的 `leftMargin` 从 0 改为 `gapH`，手动摆放与系统布局两条路径一致，药丸正对文字居中
+- 课表状态板块：按当天 + 当前周课程与节次作息，显示「正在上课 · 课程名 / 距下课还有 N 分钟」或「还有 N 分钟上 课程名」或「今天上午/下午/晚上 上 课程名」或「今日无课程」；长按板块在课表底部 ↔ 顶部之间切换
+- 首页功能卡片长按「设为常用 / 从常用移除」，常用分区常驻
 
 **改进**
 
-- 登录页区分「登录 / 注册」两态；注册时保存昵称
-- 已登录启动时只显示居中图标，不播完整开场动画
-- 首页「组」体系：常用分组 + 编辑组增删，首页实时同步
-- 课表导入新增 URP tbody（每星期一个 `<tbody id="xq_N">`）专用提取器
+- 首页组体系纯插件驱动：内置测试项（科学上网 / 资料 / 取件码 / 虚拟位置 / 成绩单 / 校历 / 空闲教室 / 课表浏览器）全部移除，功能一律从插件库获取
+- 新建组 / 编辑常用只列已获取插件 + 内置功能；「校园地图」统一改名「实景地图」
+- 课表周数条固定网格下方；全局设置删除冗余副标题、语言切换真正生效；NFC 面板改「功能逐步开放」
 
-完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w49c` 表示 2026 年第 49 周的第 3 次更新。
+**修复**
+
+- 扫码预览画面横躺 90°
+
+完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w49d` 表示 2026 年第 49 周的第 4 次更新。
 
 ---
 

@@ -13,10 +13,12 @@ import android.graphics.Typeface
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.example.applicationoneapp.R
 import com.example.applicationoneapp.common.Pal
 import com.example.applicationoneapp.common.ThemePrefs
@@ -58,6 +60,7 @@ open class PageShell(context: Context) : LinearLayout(context) {
     val sheet: FrameLayout
     val body: ScrollView
     val bodyContent: LinearLayout
+    private var swipe: SwipeRefreshLayout? = null
 
     init {
         orientation = LinearLayout.VERTICAL
@@ -78,9 +81,37 @@ open class PageShell(context: Context) : LinearLayout(context) {
             isVerticalScrollBarEnabled = false
             overScrollMode = OVER_SCROLL_NEVER
         }
-        sheet.addView(body, FrameLayout.LayoutParams(MP, MP))
         bodyContent = LinearLayout(context).apply { orientation = LinearLayout.VERTICAL }
         body.addView(bodyContent, FrameLayout.LayoutParams(MP, WC))
+        sheet.addView(body, FrameLayout.LayoutParams(MP, MP))
+    }
+
+    /**
+     * 给本页包一层下拉刷新。调用后 [body] 会被一个 [SwipeRefreshLayout] 包住，
+     * 下拉触发 [onRefresh]；刷新完成后用 [finishRefresh] 收圈。
+     */
+    fun enablePullRefresh(onRefresh: () -> Unit) {
+        if (swipe != null) return
+        val ctx = context
+        // 把 body 从 sheet 里摘出来，塞进 SwipeRefreshLayout 再放回
+        (body.parent as? ViewGroup)?.removeView(body)
+        val s = SwipeRefreshLayout(ctx).apply {
+            addView(body, FrameLayout.LayoutParams(MP, MP))
+            setOnRefreshListener { onRefresh() }
+            setColorSchemeResources(
+                R.color.tint_clay_bg,
+                R.color.tint_blue_bg,
+                R.color.tint_sage_bg,
+            )
+            setProgressBackgroundColorSchemeColor(Pal.card(ctx))
+        }
+        swipe = s
+        sheet.addView(s, FrameLayout.LayoutParams(MP, MP))
+    }
+
+    /** 结束下拉刷新动画（刷新完成后调用） */
+    fun finishRefresh() {
+        swipe?.isRefreshing = false
     }
 
     fun addHead(view: View, padH: Float = 20f) {
@@ -127,6 +158,11 @@ fun buildTodayHead(context: Context, title: String, dateText: String): LinearLay
             setPadding(0, context.sdpI(10f), 0, context.sdpI(4f))
         })
     }
+
+/** 真实今天的日期文案，如「December 7，2026」，替换掉原先写死的 June 22，2026 */
+fun todayText(): String =
+    java.text.SimpleDateFormat("MMMM d，yyyy", java.util.Locale.US)
+        .format(java.util.Date())
 
 // --------------------------------------------------------------------- Tab 栏
 

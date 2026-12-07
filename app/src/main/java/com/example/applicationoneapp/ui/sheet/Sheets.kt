@@ -98,7 +98,6 @@ class Sheets(
 
     fun settings() {
         root.addView(ctx.titleText("全局设置"))
-        root.addView(sub("偏好保存在本机，下次打开依然生效"))
 
         // 语言
         root.addView(sectionLabel("语言"))
@@ -119,6 +118,8 @@ class Sheets(
                     ThemePrefs.setLang(ctx, value)
                     langButtons.forEachIndexed { idx, btn -> btn.setOn(langs[idx].first == value) }
                     toast(if (value == "auto") "语言：跟随系统" else if (value == "zh") "语言：中文" else "Language: English")
+                    dismiss()
+                    activity.recreate()
                 }
             }
             langSeg.addView(b, LinearLayout.LayoutParams(0, WC, 1f))
@@ -821,7 +822,7 @@ class Sheets(
     /** 选定组名后，从功能目录多选要放进组里的功能 */
     private fun pickGroupItems(name: String) {
         val ctx = this.ctx
-        val catalog = HomeGroups.CATALOG
+        val catalog = HomeGroups.selectableCatalog(ctx)
         val checked = BooleanArray(catalog.size) { false }
         val labels = catalog.map { HomeGroups.title(it) }.toTypedArray()
 

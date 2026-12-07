@@ -21,6 +21,7 @@ import com.example.applicationoneapp.data.TimetableStore.CourseItem
 import com.example.applicationoneapp.ui.BrowserActivity
 import com.example.applicationoneapp.ui.widget.PageShell
 import com.example.applicationoneapp.ui.widget.buildTodayHead
+import com.example.applicationoneapp.ui.widget.todayText
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
 import com.example.applicationoneapp.common.Ui.mono
@@ -45,6 +46,23 @@ class TimetablePage(
     /** 周数条的中间文字（「第 X 周」），切换周数时同步刷新 */
     private var weekLabel: TextView? = null
 
+    /** 「正在上课 / 即将上课」状态板块：长按可在最下面 ↔ 最上面之间切换 */
+    private var statusOnTop = false
+
+    companion object {
+        /** 华文中宋，assets/fonts/stzhongs.ttf；只创建一次避免重复加载 12MB 字体 */
+        private var zhongSong: Typeface? = null
+
+        fun loadZhongSong(ctx: Context): Typeface? {
+            if (zhongSong == null) {
+                zhongSong = runCatching {
+                    Typeface.createFromAsset(ctx.assets, "fonts/stzhongs.ttf")
+                }.getOrNull()
+            }
+            return zhongSong
+        }
+    }
+
     private val cellH: Int get() = context.sdpI(64f)
 
     /**
@@ -58,7 +76,7 @@ class TimetablePage(
             .coerceIn(8, TimetableParser.MAX_PERIOD)
 
     init {
-        addHead(buildTodayHead(context, "Today", "June 22，2026"))
+        addHead(buildTodayHead(context, "Today", todayText()))
         setBodyPadding(10f, bottom = 24f, top = 8f)
         buildBody()
     }
@@ -92,7 +110,11 @@ class TimetablePage(
         val root = bodyContent
         root.setPadding(0, ctx.sdpI(14f), 0, 0)
 
-        root.addView(buildWeekBar(), LinearLayout.LayoutParams(MP, WC))
+        val status = buildStatusCard()
+        if (statusOnTop) {
+            root.addView(status, LinearLayout.LayoutParams(MP, WC))
+        }
+
         root.addView(buildSourceBar(), LinearLayout.LayoutParams(MP, WC))
 
         val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
@@ -214,6 +236,147 @@ class TimetablePage(
                 }
             }
         }
+
+        // 周数条永远固定在课程表网格下方，不随状态板块移动
+        root.addView(buildWeekBar(), LinearLayout.LayoutParams(MP, WC))
+        if (!statusOnTop) {
+            root.addView(status, LinearLayout.LayoutParams(MP, WC))
+        }
+    }
+
+    /**
+     * 「正在上课 / 即将上课」状态板块。
+     *
+     * 读取当天（今天）且当前周有课的课程，结合节次作息算出此刻状态：
+     *  - 正在上课：大字「正在上课 · <课程名>」+ 小字「距下课还有 <N> 分钟」
+     *  - 距上课 30 分钟内：大字「还有 <N> 分钟上 <课程名>」
+     *  - 其余有课：大字「今天上午 / 下午 / 晚上 上 <课程名>」
+     *  - 今天没课：小字「今日无课程」
+     * 长按板块在「最下面 ↔ 最上面」之间切换。
+     */
+    private fun buildStatusCard(): View {
+        val ctx = context
+        val card = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = null // 背景透明
+            setPadding(ctx.sdpI(18f), ctx.sdpI(44f), ctx.sdpI(18f), ctx.sdpI(44f))
+        }
+
+        // 今天星期几：0 = 周一 … 6 = 周日（与表头高亮同一算法）
+        val todayIdx = (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+        val day = todayIdx + 1 // CourseItem.day：1 = 周一 … 7 = 周日
+        val now = java.util.Calendar.getInstance()
+        val nowMin = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE)
+
+        // 今天 + 当前周有课的课程
+        val todays = courses.filter { it.day == day && TimetableStore.weekMatches(it.weeks, currentWeek) }
+            .sortedBy { it.start }
+
+        fun timeRangeOf(course: CourseItem): Pair<Int, Int> {
+            val startMin = periodStartMin(course.start)
+            val endMin = periodEndMin(course.start + course.span - 1)
+            return startMin to endMin
+        }
+
+        // 找正在进行的课：now 落在 [start, end) 内
+        val ongoing = todays.firstOrNull { c ->
+            val (s, e) = timeRangeOf(c)
+            nowMin >= s && nowMin < e
+        }
+        // 找即将到来的课：now < start，取 start 最近的一门
+        val upcoming = todays.firstOrNull { c ->
+            nowMin < timeRangeOf(c).first
+        }
+
+        val zs = loadZhongSong(ctx)
+        val title = TextView(ctx).apply {
+            textSize = Ui.Type.SECTION
+            typeface = zs ?: Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+            setTextColor(Pal.ink(ctx))
+            setLineSpacing(0f, 1.3f)
+        }
+        val sub = TextView(ctx).apply {
+            textSize = Ui.Type.LABEL
+            typeface = zs
+            gravity = Gravity.CENTER
+            setTextColor(Ui.color(ctx, R.color.ink_3))
+            setPadding(0, ctx.sdpI(6f), 0, 0)
+        }
+        card.addView(title, LinearLayout.LayoutParams(MP, WC))
+        card.addView(sub, LinearLayout.LayoutParams(MP, WC))
+
+        when {
+            ongoing != null -> {
+                val (_, e) = timeRangeOf(ongoing)
+                val left = ((e - nowMin).coerceAtLeast(0))
+                title.text = "正在上课 · ${ongoing.name}"
+                sub.text = "距下课还有 $left 分钟"
+                sub.visibility = View.VISIBLE
+            }
+
+            upcoming != null -> {
+                val (s, _) = timeRangeOf(upcoming)
+                val left = s - nowMin
+                sub.visibility = View.GONE
+                if (left <= 30) {
+                    title.text = "还有 $left 分钟上 ${upcoming.name}"
+                } else {
+                    title.text = "${periodTag(upcoming.start)} 上 ${upcoming.name}"
+                }
+            }
+
+            todays.isNotEmpty() -> {
+                sub.visibility = View.GONE
+                title.text = "${periodTag(todays.first().start)} 上 ${todays.first().name}"
+            }
+
+            else -> {
+                title.visibility = View.GONE
+                sub.text = "今日无课程"
+                sub.visibility = View.VISIBLE
+                sub.setPadding(0, 0, 0, 0)
+            }
+        }
+
+        // 长按切换板块位置
+        card.setOnLongClickListener {
+            statusOnTop = !statusOnTop
+            bodyContent.removeAllViews()
+            buildBody()
+            toast(if (statusOnTop) "状态已置顶" else "状态已移到底部")
+            true
+        }
+        card.pressFeedback(0.98f)
+        return card
+    }
+
+    /** 节次 → 开始分钟（当日 00:00 起），与表头作息一致 */
+    private fun periodStartMin(period: Int): Int = when (period) {
+        1 -> 8 * 60
+        2 -> 9 * 60
+        3 -> 10 * 60 + 10
+        4 -> 11 * 60 + 10
+        5 -> 14 * 60
+        6 -> 15 * 60
+        7 -> 16 * 60 + 10
+        8 -> 17 * 60 + 10
+        9 -> 19 * 60
+        10 -> 20 * 60
+        11 -> 21 * 60
+        12 -> 22 * 60
+        else -> 8 * 60
+    }
+
+    /** 节次 → 结束分钟（含课间 10 分钟换乘，按第 [period] 节下课时间） */
+    private fun periodEndMin(period: Int): Int = periodStartMin(period) + 50
+
+    /** 按起始节次给出「上午 / 下午 / 晚上」标签 */
+    private fun periodTag(period: Int): String = when {
+        period <= 4 -> "今天上午"
+        period <= 8 -> "今天下午"
+        else -> "今天晚上"
     }
 
     /**

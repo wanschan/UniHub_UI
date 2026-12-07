@@ -21,6 +21,10 @@ val brevoSenderEmail = localProps.getProperty("brevo.senderEmail")
 val brevoSenderName = localProps.getProperty("brevo.senderName")
     ?: "UniHub"
 
+// 圈子云函数网关地址（公开读入口，匿名可访问，非密钥）
+val circlesApiBase = localProps.getProperty("circles.apiBase")
+    ?: "https://cloud1-d6gdcca13b71e6566-1524930793.ap-shanghai.app.tcloudbase.com/api/circles"
+
 android {
     namespace = "com.example.applicationoneapp"
     compileSdk {
@@ -31,8 +35,8 @@ android {
         applicationId = "com.example.applicationoneapp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 6
-        versionName = "26w49c"
+        versionCode = 7
+        versionName = "26w49d"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -40,6 +44,7 @@ android {
         buildConfigField("String", "BREVO_API_KEY", brevoApiKey.asBuildConfigString())
         buildConfigField("String", "BREVO_SENDER_EMAIL", brevoSenderEmail.asBuildConfigString())
         buildConfigField("String", "BREVO_SENDER_NAME", brevoSenderName.asBuildConfigString())
+        buildConfigField("String", "CIRCLES_API_BASE", circlesApiBase.asBuildConfigString())
     }
 
     buildTypes {
@@ -71,6 +76,7 @@ android {
 dependencies {
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.swiperefreshlayout)
     implementation(libs.material)
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.espresso.core)

@@ -28,24 +28,37 @@ object HomeGroups {
     const val ITEM_BROWSER = "browser"    // 课表浏览器
 
     /** 内置功能目录（id → 展示名）。图标与点击路由在 HomePage 里按 id 映射。
-     *  智能门锁已抽成插件（见 data/Plugins），不再属于内置功能。 */
-    val CATALOG = listOf(
-        ITEM_VPN, ITEM_MATERIALS, ITEM_PACKAGE,
-        ITEM_MAP, ITEM_GEO, ITEM_GRADES, ITEM_CALENDAR, ITEM_ROOMS, ITEM_BROWSER,
-    )
+     *  旧的内置测试项（科学上网 / 资料 / 取件码 / 虚拟位置 / 成绩单 / 校历 /
+     *  空闲教室 / 课表浏览器）已全部移除：功能一律从插件库获取后出现。
+     *  路由常量与 openItem 分支保留，后续以插件形式回归时不用改路由。 */
+    val CATALOG = emptyList<String>()
 
     /** 内置功能的中文名 */
     fun title(id: String): String = when (id) {
         ITEM_VPN -> "科学上网"
         ITEM_MATERIALS -> "资料"
         ITEM_PACKAGE -> "取件码"
-        ITEM_MAP -> "校园地图"
+        ITEM_MAP -> "实景地图" // 与插件实景地图同 id 同页，统一名称
         ITEM_GEO -> "虚拟位置"
         ITEM_GRADES -> "成绩单"
         ITEM_CALENDAR -> "校历"
         ITEM_ROOMS -> "空闲教室"
         ITEM_BROWSER -> "课表浏览器"
-        else -> id
+        else -> Plugins.CATALOG[id]?.name ?: id
+    }
+
+    /** id 是否是可放入组 / 常用的合法功能（内置功能，或已安装的插件） */
+    fun isKnown(ctx: Context, id: String): Boolean =
+        id in CATALOG || Plugins.isInstalled(ctx, id)
+
+    /**
+     * 「新建组 / 编辑常用」里能勾选的功能目录：
+     * 内置功能永远可选；插件只有用户在插件库「获取」过的才出现，未获取的不显示。
+     */
+    fun selectableCatalog(ctx: Context): List<String> {
+        val builtin = CATALOG
+        val plugins = Plugins.installed(ctx).filter { it !in builtin }
+        return builtin + plugins
     }
 
     // ------------------------------------------------------------ 常用
@@ -62,7 +75,7 @@ object HomeGroups {
     /** 「常用」组当前的功能列表（用户改过就按用户的，否则默认） */
     fun favorites(ctx: Context): List<String> {
         val saved = sp(ctx).getString(KEY_FAVORITES, null) ?: return DEFAULT_FAVORITES
-        return decode(saved).filter { it in CATALOG }
+        return decode(saved).filter { isKnown(ctx, it) }
     }
 
     fun saveFavorites(ctx: Context, items: List<String>) {
@@ -83,7 +96,9 @@ object HomeGroups {
         val built = if (saved == null) defaultGroups() else {
             runCatching { decodeGroups(saved) }.getOrElse { defaultGroups() }
         }
-        return built.filter { it.id !in hidden }
+        return built
+            .map { g -> g.copy(items = g.items.filter { isKnown(ctx, it) }) }
+            .filter { it.id !in hidden }
     }
 
     /** 保存组（编辑组页面整体覆盖写） */
@@ -115,6 +130,6 @@ object HomeGroups {
         raw.split('|').mapNotNull { part ->
             val seg = part.split(':')
             if (seg.size < 3) return@mapNotNull null
-            Group(seg[0], seg[1], seg[2].split(',').filter { it.isNotEmpty() && it in CATALOG })
+            Group(seg[0], seg[1], seg[2].split(',').filter { it.isNotEmpty() })
         }
 }

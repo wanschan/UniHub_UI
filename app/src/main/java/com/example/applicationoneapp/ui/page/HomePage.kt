@@ -22,6 +22,7 @@ import com.example.applicationoneapp.data.Plugins
 import com.example.applicationoneapp.ui.widget.CameraPreview
 import com.example.applicationoneapp.ui.widget.PageShell
 import com.example.applicationoneapp.ui.widget.buildTodayHead
+import com.example.applicationoneapp.ui.widget.todayText
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdp
 import com.example.applicationoneapp.ui.widget.sdpI
@@ -53,9 +54,14 @@ class HomePage(
     private lateinit var scanHint: TextView
 
     init {
-        addHead(buildTodayHead(context, "Today", "June 22，2026"))
+        addHead(buildTodayHead(context, "Today", todayText()))
         setBodyPadding(20f, bottom = 28f, top = 8f)
         buildBody()
+        enablePullRefresh {
+            // 重新读插件 / 常用 / 组配置并重绘
+            renderGroups()
+            finishRefresh()
+        }
     }
 
     private val dark get() = ThemePrefs.isDark(context)
@@ -187,10 +193,17 @@ class HomePage(
         val ctx = context
         toolsGroupsBox.removeAllViews()
 
-        // 常用组：非空才显示标题 + 网格（初始为空时整组隐藏，只留「获取插件」入口）
+        // 常用组：常驻显示；空时给一行提示，长按任意功能可加入
         val favs = HomeGroups.favorites(ctx)
-        if (favs.isNotEmpty()) {
-            toolsGroupsBox.addView(groupHeader("常用", true))
+        toolsGroupsBox.addView(groupHeader("常用", true))
+        if (favs.isEmpty()) {
+            toolsGroupsBox.addView(TextView(ctx).apply {
+                text = "常用为空 · 长按下方功能或插件可设为常用"
+                textSize = 13f
+                setTextColor(Ui.color(ctx, R.color.ink_4))
+                setPadding(0, ctx.sdpI(2f), 0, ctx.sdpI(6f))
+            })
+        } else {
             toolsGroupsBox.addView(itemsGrid(favs))
         }
 
@@ -279,6 +292,7 @@ class HomePage(
             elevation = if (dark) 0f else Ui.dpF(ctx, 2.5f)
             isClickable = true
             setOnClickListener { onOpenItem(id) }
+            setOnLongClickListener { longPressItem(id); true }
             pressFeedback(0.965f)
         }
         val tint = tintOf(id)
@@ -299,6 +313,31 @@ class HomePage(
             setPadding(ctx.sdpI(10f), 0, 0, 0)
         }, LinearLayout.LayoutParams(WC, WC))
         return card
+    }
+
+    /** 长按功能卡片：设为常用 / 从常用移除 */
+    private fun longPressItem(id: String) {
+        val ctx = context
+        val name = itemTitle(id)
+        val inFav = id in HomeGroups.favorites(ctx)
+        val options = if (inFav) arrayOf("从常用移除") else arrayOf("设为常用")
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(ctx)
+            .setTitle(name)
+            .setItems(options) { _, which ->
+                val cur = HomeGroups.favorites(ctx).toMutableList()
+                if (inFav) {
+                    cur.remove(id)
+                    HomeGroups.saveFavorites(ctx, cur)
+                    renderGroups()
+                    toast("已从常用移除「$name」")
+                } else {
+                    if (id !in cur) cur.add(id)
+                    HomeGroups.saveFavorites(ctx, cur)
+                    renderGroups()
+                    toast("已设为常用")
+                }
+            }
+            .show()
     }
 
     /** 卡片标题：功能 id 走 HomeGroups，插件 id 走 Plugins */
@@ -341,7 +380,7 @@ class HomePage(
     /** 编辑常用：多选对话框，勾选要显示在常用里的功能 */
     private fun editFavorites() {
         val ctx = context
-        val catalog = HomeGroups.CATALOG
+        val catalog = HomeGroups.selectableCatalog(ctx)
         val current = HomeGroups.favorites(ctx)
         val checked = BooleanArray(catalog.size) { catalog[it] in current }
         val labels = catalog.map { HomeGroups.title(it) }.toTypedArray()
@@ -443,13 +482,12 @@ class HomePage(
             setLineSpacing(0f, 1.6f)
         })
 
-        val rows = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
-        card.addView(rows, LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(12f) })
-        listOf("宿舍门禁" to "已绑定", "图书馆闸机" to "已绑定", "食堂刷卡机" to "可用")
-            .forEachIndexed { i, (name, value) ->
-                if (i > 0) rows.addView(divider())
-                rows.addView(infoRow(name, value))
-            }
+        card.addView(TextView(ctx).apply {
+            text = "功能逐步开放"
+            textSize = 13f
+            setTextColor(Ui.color(ctx, R.color.ink_3))
+            setPadding(0, ctx.sdpI(16f), 0, 0)
+        })
         return card
     }
 
