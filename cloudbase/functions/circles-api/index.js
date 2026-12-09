@@ -193,6 +193,7 @@ const server = http.createServer(async (req, res) => {
       const sort = url.searchParams.get("sort") || "latest"; // latest | hot
       const limit = Math.min(toInt(url.searchParams.get("limit"), 20), 100);
       const offset = Math.max(toInt(url.searchParams.get("offset"), 0), 0);
+      const ownerId = (url.searchParams.get("ownerId") || "").trim().slice(0, 128);
 
       const qs = new URLSearchParams();
       qs.set("select", "*");
@@ -202,7 +203,23 @@ const server = http.createServer(async (req, res) => {
       if (circle) qs.set("circle", `eq.${circle}`);
 
       const rows = await rest("GET", "circles_posts", qs.toString());
-      return sendJson(res, 200, { posts: rows.map(rowToPost) });
+      const posts = rows.map(rowToPost);
+
+      // 带当前用户身份时，补上每条「我是否点过赞」
+      if (ownerId && posts.length > 0) {
+        const ids = posts.map((p) => p.id).join(",");
+        const likedRows = await rest(
+          "GET",
+          "circles_likes",
+          `post_id=in.(${ids})&owner_id=eq.${encodeURIComponent(ownerId)}&select=post_id`,
+        );
+        const likedSet = new Set((Array.isArray(likedRows) ? likedRows : [])
+          .map((r) => Number(r.post_id)));
+        posts.forEach((p) => { p.likedByMe = likedSet.has(p.id); });
+      } else {
+        posts.forEach((p) => { p.likedByMe = false; });
+      }
+      return sendJson(res, 200, { posts });
     }
 
     // 发布动态

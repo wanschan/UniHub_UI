@@ -28,6 +28,7 @@ object CirclesApi {
         val likeCount: Int,
         val commentCount: Int,
         val createdAt: String,
+        val likedByMe: Boolean = false,
     )
 
     private fun request(method: String, path: String, body: String? = null): String {
@@ -60,12 +61,13 @@ object CirclesApi {
         return JSONObject(text)
     }
 
-    /** 拉动态列表。circle 为空表示全部；sort = latest | hot */
-    fun listPosts(circle: String?, sort: String, limit: Int = 30, offset: Int = 0): List<RemotePost> {
+    /** 拉动态列表。circle 为空表示全部；sort = latest | hot；ownerId 用于返回「我是否点过赞」 */
+    fun listPosts(circle: String?, sort: String, ownerId: String = "", limit: Int = 30, offset: Int = 0): List<RemotePost> {
         val qs = StringBuilder()
         if (!circle.isNullOrBlank()) qs.append("circle=").append(URLEncoder.encode(circle, "UTF-8"))
         qs.append(if (qs.isEmpty()) "" else "&").append("sort=").append(sort)
         qs.append("&limit=").append(limit).append("&offset=").append(offset)
+        if (ownerId.isNotBlank()) qs.append("&ownerId=").append(URLEncoder.encode(ownerId, "UTF-8"))
         val text = request("GET", "/posts?$qs")
         val root = JSONObject(text)
         val arr = root.optJSONArray("posts") ?: JSONArray()
@@ -95,6 +97,7 @@ object CirclesApi {
                     likeCount = o.optInt("likeCount"),
                     commentCount = o.optInt("commentCount"),
                     createdAt = o.optString("createdAt"),
+                    likedByMe = o.optBoolean("likedByMe"),
                 ),
             )
         }

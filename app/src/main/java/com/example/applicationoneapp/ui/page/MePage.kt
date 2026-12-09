@@ -176,7 +176,7 @@ class MePage(
 
         menu.addView(menuRow(R.drawable.ic_settings, "全局设置", null, null) { onSettings() })
         menu.addView(rowDivider())
-        menu.addView(menuRow(R.drawable.ic_more_dots, "编辑组", null, null) { onEditGroups() })
+        menu.addView(menuRow(R.drawable.ic_edit_group, "编辑组", null, null) { onEditGroups() })
         menu.addView(rowDivider())
         menu.addView(menuRow(R.drawable.ic_faq, "常见问题", null, null) { onFaq() })
         menu.addView(rowDivider())
@@ -277,13 +277,17 @@ class MePage(
         return LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(ctx.sdpI(31f), ctx.sdpI(16f), 0, ctx.sdpI(16f))
+            setPadding(0, ctx.sdpI(16f), 0, ctx.sdpI(16f))
             isClickable = true
             setOnClickListener { confirmLogout() }
+            addView(ImageView(ctx).apply {
+                setImageResource(R.drawable.ic_logout)
+            }, LinearLayout.LayoutParams(ctx.sdpI(20f), ctx.sdpI(20f)))
             addView(TextView(ctx).apply {
                 text = "退出登录"
                 textSize = 15.5f
                 setTextColor(Pal.accent(ctx))
+                setPadding(ctx.sdpI(11f), 0, ctx.sdpI(8f), 0)
             }, LinearLayout.LayoutParams(0, WC, 1f))
         }
     }

@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -67,7 +68,9 @@ class PostDetailActivity : AppCompatActivity() {
     private var post: CirclesApi.RemotePost? = null
     private var liked = false
     private var likeCount = 0
-    private lateinit var likeView: TextView
+    private lateinit var likeView: LinearLayout
+    private lateinit var likeIcon: ImageView
+    private lateinit var likeCountView: TextView
     private lateinit var actionBox: LinearLayout
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -132,6 +135,7 @@ class PostDetailActivity : AppCompatActivity() {
                 likeCount = o.optInt("likeCount"),
                 commentCount = o.optInt("commentCount"),
                 createdAt = o.optString("createdAt"),
+                likedByMe = o.optBoolean("likedByMe"),
             )
         } catch (e: Exception) {
             null
@@ -237,30 +241,33 @@ class PostDetailActivity : AppCompatActivity() {
             setPadding(0, sdpI(12f), 0, 0)
         }, LinearLayout.LayoutParams(MP, WC))
 
-        // 图片
+        // 图片：多图横排叠加（选中居中放大提亮、两侧缩小压暗），点图放大全屏
         if (p.images.isNotEmpty()) {
-            p.images.forEach { url ->
-                val box = FrameLayout(this).apply {
-                    background = Ui.rounded(this@PostDetailActivity, Ui.color(this@PostDetailActivity, R.color.seg_track), 14f)
-                }
-                val img = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
-                box.addView(img, FrameLayout.LayoutParams(MP, MP))
-                card.addView(box, LinearLayout.LayoutParams(MP, sdpI(220f)).apply { topMargin = sdpI(12f) })
-                loadImage(url, img)
-            }
+            val strip = PhotoStripView(this, p.images) { url -> showFullScreen(p.images, p.images.indexOf(url)) }
+            card.addView(strip, LinearLayout.LayoutParams(MP, sdpI(190f)).apply { topMargin = sdpI(12f) })
         }
 
-        // 点赞
-        liked = false
-        likeView = TextView(this).apply {
-            text = "♡ $likeCount"
-            mono(12f)
-            setTextColor(Pal.ink3(this@PostDetailActivity))
+        // 点赞：爱心图标 + 数字（进来就按服务端返回的 likedByMe 显示）
+        liked = p.likedByMe
+        likeView = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(sdpI(14f), sdpI(8f), sdpI(14f), sdpI(8f))
             isClickable = true
             setOnClickListener { toggleLike() }
             pressFeedback(0.9f)
         }
+        likeIcon = ImageView(this).apply {
+            setImageResource(if (liked) R.drawable.ic_like_on else R.drawable.ic_like_off)
+        }
+        likeView.addView(likeIcon, LinearLayout.LayoutParams(sdpI(18f), sdpI(18f)))
+        likeCountView = TextView(this).apply {
+            text = "$likeCount"
+            mono(12f)
+            setTextColor(if (liked) Ui.color(this@PostDetailActivity, R.color.accent) else Pal.ink3(this@PostDetailActivity))
+            setPadding(sdpI(6f), 0, 0, 0)
+        }
+        likeView.addView(likeCountView)
         card.addView(likeView, LinearLayout.LayoutParams(WC, WC).apply { topMargin = sdpI(12f) })
     }
 
@@ -347,6 +354,7 @@ class PostDetailActivity : AppCompatActivity() {
                     likeCount = n
                     liked = target
                     refreshLike()
+                    setResult(RESULT_CHANGED)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -361,8 +369,9 @@ class PostDetailActivity : AppCompatActivity() {
 
     private fun refreshLike() {
         if (!::likeView.isInitialized) return
-        likeView.text = if (liked) "♥ $likeCount" else "♡ $likeCount"
-        likeView.setTextColor(if (liked) Ui.color(this, R.color.accent) else Pal.ink3(this))
+        likeIcon.setImageResource(if (liked) R.drawable.ic_like_on else R.drawable.ic_like_off)
+        likeCountView.text = "$likeCount"
+        likeCountView.setTextColor(if (liked) Ui.color(this, R.color.accent) else Pal.ink3(this))
     }
 
     private fun loadImage(url: String, target: ImageView) {
@@ -379,6 +388,117 @@ class PostDetailActivity : AppCompatActivity() {
                 // 静默降级
             }
         }
+    }
+
+    // ---------------- 图片叠加 + 全屏查看 ----------------
+
+    /**
+     * 横排叠加图片条：滚动时选中图滑向视口中央并放大、提亮，
+     * 两侧图片按离中心的距离同步缩小、压暗，越靠外越暗、越透明。
+     * 点击某张图进入全屏查看。
+     */
+    @SuppressLint("ViewConstructor")
+    private inner class PhotoStripView(
+        context: android.content.Context,
+        urls: List<String>,
+        private val cardHeightDp: Float = 180f,
+        onTap: (String) -> Unit = {},
+    ) : HorizontalScrollView(context) {
+
+        private val track: LinearLayout
+        private val cardW: Int
+
+        init {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            clipToPadding = false
+            val screenW = resources.displayMetrics.widthPixels
+            // 卡片宽：约 60% 屏宽，两侧露出下一张被压暗缩小的边缘
+            cardW = (screenW * 0.60f).toInt()
+            val cardH = sdpI(cardHeightDp)
+            val gap = sdpI(8f)
+            // 左右各留半张屏的空隙，让第一张/最后一张也能滑到正中央
+            val sidePad = (screenW - cardW) / 2
+
+            track = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setPadding(sidePad, 0, sidePad, 0)
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            addView(track, FrameLayout.LayoutParams(MP, MP))
+
+            urls.forEachIndexed { i, url ->
+                val holder = FrameLayout(context)
+                val img = ImageView(context).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    background = Ui.rounded(context, Ui.color(this@PostDetailActivity, R.color.seg_track), 14f)
+                    clipToOutline = true
+                }
+                holder.addView(img, FrameLayout.LayoutParams(MP, MP))
+                val lp = LinearLayout.LayoutParams(cardW, cardH)
+                if (i > 0) lp.leftMargin = gap
+                track.addView(holder, lp)
+                holder.setOnClickListener { onTap(url) }
+                loadImage(url, img)
+            }
+
+            post { snapTo(0, false) }
+        }
+
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            applyParallax()
+        }
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            applyParallax()
+        }
+
+        /** 把第 index 张图滑到视口中央 */
+        fun snapTo(index: Int, animate: Boolean) {
+            val child = track.getChildAt(index) ?: return
+            val targetX = child.left - (width - cardW) / 2
+            if (animate) smoothScrollTo(targetX, 0) else scrollTo(targetX, 0)
+            applyParallax()
+        }
+
+        /** 按每张图相对视口中心的偏移做缩放 / 压暗 / 透明 */
+        private fun applyParallax() {
+            val centerX = scrollX + width / 2
+            for (i in 0 until track.childCount) {
+                val child = track.getChildAt(i)
+                val childCenter = child.left + child.width / 2
+                val dist = Math.abs(childCenter - centerX)
+                // 中心 0 → scale 1.0 / alpha 1.0；越靠边越小越暗越透明
+                val norm = (dist.toFloat() / (cardW * 1.15f)).coerceIn(0f, 1f)
+                val scale = 1f - 0.16f * norm
+                val alpha = 1f - 0.45f * norm
+                child.scaleX = scale
+                child.scaleY = scale
+                child.alpha = alpha
+            }
+        }
+    }
+
+    /**
+     * 全屏图片查看器：全屏大图 + 多图横滑 + 点击任意处关闭。
+     * 复用 PhotoStripView 的叠加效果，只是高度拉满。
+     */
+    private fun showFullScreen(urls: List<String>, index: Int) {
+        val content = findViewById<FrameLayout>(android.R.id.content) ?: return
+        val root = FrameLayout(this).apply {
+            setBackgroundColor(0xF2000000.toInt())
+            isClickable = true
+            setOnClickListener { content.removeView(this) }
+        }
+        // 全屏时图片高约占屏高 72%，保持横排叠加，点击任意处关闭
+        val screenH = resources.displayMetrics.heightPixels
+        val heightDp = (screenH * 0.72f) / resources.displayMetrics.density
+        val strip = PhotoStripView(this, urls, heightDp) { }
+        root.addView(strip, FrameLayout.LayoutParams(MP, MP))
+        content.addView(root, FrameLayout.LayoutParams(MP, MP))
+        strip.post { strip.snapTo(index, false) }
     }
 
     private fun fullTime(iso: String): String {

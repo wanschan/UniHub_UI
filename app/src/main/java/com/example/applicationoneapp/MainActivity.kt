@@ -263,6 +263,7 @@ class MainActivity : AppCompatActivity() {
             put("images", org.json.JSONArray(post.images))
             put("likeCount", post.likeCount)
             put("commentCount", post.commentCount)
+            put("likedByMe", post.likedByMe)
             put("createdAt", post.createdAt)
         }
         val i = Intent(this, PostDetailActivity::class.java)

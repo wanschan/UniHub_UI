@@ -331,7 +331,7 @@ class CirclesPage(
             setPadding(ctx.sdpI(15f), ctx.sdpI(14f), ctx.sdpI(15f), ctx.sdpI(13f))
             background = Ui.rounded(ctx, Pal.card(ctx), 18f)
             isClickable = true
-            setOnClickListener { onOpenDetail(post) }
+            setOnClickListener { onOpenDetail(latestPost(post)) }
         }
 
         // 作者行
@@ -388,7 +388,7 @@ class CirclesPage(
             val photoBox = FrameLayout(ctx).apply {
                 background = Ui.rounded(ctx, Ui.color(ctx, circle.bg), 14f)
                 isClickable = true
-                setOnClickListener { onOpenDetail(post) }
+                setOnClickListener { onOpenDetail(latestPost(post)) }
             }
             val imgView = ImageView(ctx).apply {
                 scaleType = ImageView.ScaleType.CENTER_CROP
@@ -426,22 +426,27 @@ class CirclesPage(
         foot.addView(View(ctx), LinearLayout.LayoutParams(0, 1, 1f))
 
         val liked = likedIds.contains(post.id)
-        val like = TextView(ctx).apply {
-            text = if (liked) "♥ ${post.likeCount}" else "♡ ${post.likeCount}"
-            mono(11.5f)
-            setTextColor(if (liked) Ui.color(ctx, R.color.accent) else Ui.color(ctx, R.color.ink_3))
+        val like = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setPadding(ctx.sdpI(10f), ctx.sdpI(4f), ctx.sdpI(10f), ctx.sdpI(4f))
             isClickable = true
             setOnClickListener { toggleLike(post, this) }
             pressFeedback(0.9f)
         }
-        foot.addView(like)
-        foot.addView(TextView(ctx).apply {
-            text = "💬 ${post.commentCount}"
+        val likeIcon = ImageView(ctx).apply {
+            setImageResource(if (liked) R.drawable.ic_like_on else R.drawable.ic_like_off)
+        }
+        like.addView(likeIcon, LinearLayout.LayoutParams(ctx.sdpI(18f), ctx.sdpI(18f)))
+        val likeCount = TextView(ctx).apply {
+            text = "${post.likeCount}"
             mono(11.5f)
-            setTextColor(Ui.color(ctx, R.color.ink_3))
-            setPadding(ctx.sdpI(8f), ctx.sdpI(4f), 0, ctx.sdpI(4f))
-        })
+            setTextColor(if (liked) Ui.color(ctx, R.color.accent) else Ui.color(ctx, R.color.ink_3))
+            setPadding(ctx.sdpI(5f), 0, 0, 0)
+        }
+        like.addView(likeCount)
+        like.tag = Pair(likeIcon, likeCount)
+        foot.addView(like)
         return card
     }
 
@@ -484,7 +489,7 @@ class CirclesPage(
 
     // ---------------- 交互 ----------------
 
-    private fun toggleLike(post: CirclesApi.RemotePost, view: TextView) {
+    private fun toggleLike(post: CirclesApi.RemotePost, view: LinearLayout) {
         val ctx = context
         if (!AuthStore.isLoggedIn(ctx)) {
             toast("请先登录")
@@ -495,26 +500,44 @@ class CirclesPage(
         // 先乐观更新 UI
         val base = post.likeCount
         if (target) likedIds.add(post.id) else likedIds.remove(post.id)
-        view.text = if (target) "♥ ${base + 1}" else "♡ ${base.coerceAtLeast(1) - 1}"
-        view.setTextColor(if (target) Ui.color(ctx, R.color.accent) else Ui.color(ctx, R.color.ink_3))
+        applyLikeUi(view, target, if (target) base + 1 else base.coerceAtLeast(1) - 1)
         executor.execute {
             try {
                 val n = CirclesApi.like(post.id, ownerId, target)
                 ctx.mainHandler().post {
                     val real = remotePosts.firstOrNull { it.id == post.id }
-                    view.text = if (target) "♥ $n" else "♡ $n"
                     if (target) likedIds.add(post.id) else likedIds.remove(post.id)
+                    applyLikeUi(view, target, n)
+                    // 同步回 remotePosts，让点进详情时 likedByMe 是新的
+                    val idx = remotePosts.indexOfFirst { it.id == post.id }
+                    if (idx >= 0) {
+                        remotePosts = remotePosts.toMutableList().apply {
+                            this[idx] = this[idx].copy(likeCount = n, likedByMe = target)
+                        }
+                    }
                 }
             } catch (e: Exception) {
                 ctx.mainHandler().post {
                     // 回滚
                     if (target) likedIds.remove(post.id) else likedIds.add(post.id)
-                    view.text = if (likedIds.contains(post.id)) "♥ $base" else "♡ $base"
+                    applyLikeUi(view, likedIds.contains(post.id), base)
                     toast("操作失败：${e.message}")
                 }
             }
         }
     }
+
+    private fun applyLikeUi(view: LinearLayout, liked: Boolean, count: Int) {
+        val ctx = context
+        val (icon, countView) = view.tag as Pair<ImageView, TextView>
+        icon.setImageResource(if (liked) R.drawable.ic_like_on else R.drawable.ic_like_off)
+        countView.text = "$count"
+        countView.setTextColor(if (liked) Ui.color(ctx, R.color.accent) else Ui.color(ctx, R.color.ink_3))
+    }
+
+    /** 点进详情前取 remotePosts 里的最新状态（点赞/计数可能已本地更新） */
+    private fun latestPost(post: CirclesApi.RemotePost): CirclesApi.RemotePost =
+        remotePosts.firstOrNull { it.id == post.id } ?: post
 
     private fun setSort(hot: Boolean) {
         hotSort = hot
@@ -541,13 +564,15 @@ class CirclesPage(
         val ctx = context
         val circle = active
         val hot = hotSort
+        val ownerId = AuthStore.email(ctx).ifBlank { "anonymous" }
         executor.execute {
             try {
-                val posts = CirclesApi.listPosts(circle, if (hot) "hot" else "latest")
+                val posts = CirclesApi.listPosts(circle, if (hot) "hot" else "latest", ownerId)
                 ctx.mainHandler().post {
                     loading = false
                     remotePosts = posts
                     likedIds.clear()
+                    posts.forEach { p -> if (p.likedByMe) likedIds.add(p.id) }
                     renderFeed()
                 }
             } catch (e: Exception) {

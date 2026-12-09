@@ -28,7 +28,7 @@ import com.example.applicationoneapp.common.Ui.mono
 import com.example.applicationoneapp.common.Ui
 import android.widget.Toast
 
-/** 课程表：左侧节次时间轴 + 7 天网格，数据来自 [TimetableStore]（示例 / 教务系统导入） */
+/** 课程表：左侧节次时间轴 + 7 天网格，数据来自 [TimetableStore]（教务系统导入，可长按清空） */
 @SuppressLint("ViewConstructor")
 class TimetablePage(
     context: Context,
@@ -557,7 +557,7 @@ class TimetablePage(
         }
     }
 
-    /** 数据来源条：左侧说明当前是示例还是导入来的，右侧一颗导入按钮 */
+    /** 数据来源条：左侧说明导入状态，右侧「导入课表」按钮（长按清空课表） */
     private fun buildSourceBar(): View {
         val ctx = context
         val row = LinearLayout(ctx).apply {
@@ -573,7 +573,7 @@ class TimetablePage(
                 setTextColor(Pal.ink(ctx))
             })
             addView(TextView(ctx).apply {
-                text = "共 ${courses.size} 门课 · 长按「导入课表」可恢复示例"
+                text = "共 ${courses.size} 门课 · 长按导入课表清空"
                 mono(Ui.Type.MICRO)
                 setTextColor(Ui.color(ctx, R.color.ink_4))
                 setPadding(0, ctx.sdpI(4f), 0, 0)
@@ -592,7 +592,7 @@ class TimetablePage(
             setOnLongClickListener {
                 TimetableStore.clear(ctx)
                 reload()
-                toast("已恢复内置示例课表")
+                toast("已清空课表")
                 true
             }
             pressFeedback(0.94f)

@@ -9,8 +9,8 @@ import org.json.JSONObject
 /**
  * 课表数据仓库。
  *
- * 来源有两条：内置示例（[demo]）与「内置浏览器 → 导入课表」抓下来的真实数据。
- * 存 SharedPreferences（JSON 字符串），够小、无需数据库；导入后覆盖整张表。
+ * 来源：「内置浏览器 → 导入课表」抓下来的真实数据，存 SharedPreferences（JSON 字符串）。
+ * 没有导入数据时课表页为空态，长按课表页可清空。
  */
 object TimetableStore {
 
@@ -60,8 +60,8 @@ object TimetableStore {
     fun isEmpty(ctx: Context): Boolean = sp(ctx).getString(KEY_COURSES, null).isNullOrBlank()
 
     fun load(ctx: Context): List<CourseItem> {
-        val raw = sp(ctx).getString(KEY_COURSES, null) ?: return demo()
-        return runCatching { decode(raw) }.getOrElse { demo() }
+        val raw = sp(ctx).getString(KEY_COURSES, null) ?: return emptyList()
+        return runCatching { decode(raw) }.getOrElse { emptyList() }
     }
 
     fun save(ctx: Context, courses: List<CourseItem>, source: String) {
@@ -95,7 +95,7 @@ object TimetableStore {
 
     fun summary(ctx: Context): String {
         val at = updatedAt(ctx)
-        if (at <= 0L) return "内置示例课表"
+        if (at <= 0L) return "未导入课表"
         val f = java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
         return "导入于 " + f.format(java.util.Date(at))
     }
@@ -156,8 +156,7 @@ object TimetableStore {
      *   `1-16周`、`1-8周`、`(1-8周)`、`1,3,5,7周`、`1-8周(单)`、`1-16周(双)`、
      *   `单周`、`双周`、`1-4,9-12周`、空串（无周次信息 = 每周都上）。
      *
-     * 空串按「全程上课」处理——示例课表周次写的都是区间，但用户手填 / 某些系统
-     * 可能没有周次，此时不显示反而丢课。
+     * 空串按「全程上课」处理——教务系统不写周次 / 用户手填的情况直接当每周都上。
      */
     fun weekMatches(weeks: String, week: Int): Boolean {
         val w = weeks.trim()
@@ -234,16 +233,4 @@ object TimetableStore {
         }
         return out
     }
-
-    /** 内置示例：没有导入数据时用它撑起界面 */
-    fun demo(): List<CourseItem> = listOf(
-        CourseItem(1, 3, 2, "创新创业教育", "本部思源楼-335", "1-16周"),
-        CourseItem(3, 3, 2, "综合英语IV", "本部思源楼-236", "1-16周"),
-        CourseItem(4, 3, 2, "网络安全技术与实践", "本部第二实验楼 仿真实验", "1-8周"),
-        CourseItem(1, 5, 2, "Web程序设计(C)", "本部计算机基础实验室-3(5)", "1-16周"),
-        CourseItem(4, 5, 2, "计算机组成原理", "本部第二实验楼-402-403", "1-16周"),
-        CourseItem(2, 7, 2, "计算机组成原理", "本部第二实验楼-402-403", "1-16周"),
-        CourseItem(3, 7, 2, "毛泽东思想和中国特色社会主义理论体系概论", "本部", "1-16周"),
-        CourseItem(4, 7, 2, "Web程序设计(C)", "本部计算机基础实验室-3(5)", "1-16周"),
-    )
 }
