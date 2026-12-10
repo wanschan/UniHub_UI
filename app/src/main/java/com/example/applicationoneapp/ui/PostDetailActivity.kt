@@ -1,13 +1,15 @@
 package com.example.applicationoneapp.ui
 
 import android.annotation.SuppressLint
-import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import android.graphics.Outline
 import android.graphics.Typeface
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
+import android.view.ViewOutlineProvider
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -73,6 +75,10 @@ class PostDetailActivity : AppCompatActivity() {
     private lateinit var likeCountView: TextView
     private lateinit var actionBox: LinearLayout
 
+    /** 全屏看图层；非空表示正在看图，返回键优先关它而不是退出详情页 */
+    private var fullScreenOverlay: View? = null
+    private lateinit var imageBackCallback: androidx.activity.OnBackPressedCallback
+
     private val executor = Executors.newSingleThreadExecutor()
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -113,6 +119,11 @@ class PostDetailActivity : AppCompatActivity() {
         val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
         controller.isAppearanceLightStatusBars = !dark
         controller.isAppearanceLightNavigationBars = !dark
+
+        // 看图遮罩打开时，返回键先关遮罩（而不是退出详情页）
+        onBackPressedDispatcher.addCallback(this, object : androidx.activity.OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() { closeFullScreen() }
+        }.also { imageBackCallback = it })
     }
 
     private fun parsePost(json: String?): CirclesApi.RemotePost? {
@@ -482,23 +493,101 @@ class PostDetailActivity : AppCompatActivity() {
     }
 
     /**
-     * 全屏图片查看器：全屏大图 + 多图横滑 + 点击任意处关闭。
-     * 复用 PhotoStripView 的叠加效果，只是高度拉满。
+     * 全屏图片查看器：
+     * - 背景半透明压黑，底下的详情页（这一级菜单）仍可见；
+     * - 点图片或任意空白处关闭，返回键也只关这一层；
+     * - 每张图按方向强制渲染：纵向 1080×1920、横向 1920×1080，再多图横滑。
      */
     private fun showFullScreen(urls: List<String>, index: Int) {
         val content = findViewById<FrameLayout>(android.R.id.content) ?: return
-        val root = FrameLayout(this).apply {
-            setBackgroundColor(0xF2000000.toInt())
+        if (fullScreenOverlay != null) closeFullScreen()
+
+        // 不是纯黑：0x99 ≈ 60% 黑，底下的动态详情页透出来（压黑效果）
+        val overlay = FrameLayout(this).apply {
+            setBackgroundColor(0x99000000.toInt())
             isClickable = true
-            setOnClickListener { content.removeView(this) }
+            setOnClickListener { closeFullScreen() }
         }
-        // 全屏时图片高约占屏高 72%，保持横排叠加，点击任意处关闭
-        val screenH = resources.displayMetrics.heightPixels
-        val heightDp = (screenH * 0.72f) / resources.displayMetrics.density
-        val strip = PhotoStripView(this, urls, heightDp) { }
-        root.addView(strip, FrameLayout.LayoutParams(MP, MP))
-        content.addView(root, FrameLayout.LayoutParams(MP, MP))
-        strip.post { strip.snapTo(index, false) }
+        fullScreenOverlay = overlay
+        imageBackCallback.isEnabled = true
+
+        val screenW = resources.displayMetrics.widthPixels
+        val pager = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+        }
+        val track = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        pager.addView(track, FrameLayout.LayoutParams(WC, MP))
+
+        urls.forEachIndexed { i, url ->
+            // 每页占满一屏；点图片本身或空白处都能关掉
+            val page = FrameLayout(this).apply {
+                isClickable = true
+                setOnClickListener { closeFullScreen() }
+            }
+            val img = ImageView(this).apply {
+                isClickable = true
+                setOnClickListener { closeFullScreen() }
+                scaleType = ImageView.ScaleType.CENTER_CROP
+            }
+            page.addView(img, FrameLayout.LayoutParams(WC, WC).apply { gravity = Gravity.CENTER })
+            track.addView(page, LinearLayout.LayoutParams(screenW, MP))
+            loadOriginalImage(url, img)
+        }
+
+        overlay.addView(pager, FrameLayout.LayoutParams(MP, MP))
+        content.addView(overlay, FrameLayout.LayoutParams(MP, MP))
+        pager.post { pager.scrollTo(index * screenW, 0) }
+    }
+
+    /** 关掉看图遮罩：移除 View，并让返回键不再拦截 */
+    private fun closeFullScreen() {
+        val overlay = fullScreenOverlay ?: return
+        (overlay.parent as? ViewGroup)?.removeView(overlay)
+        fullScreenOverlay = null
+        imageBackCallback.isEnabled = false
+    }
+
+    /**
+     * 解码图片后按原图宽高比等比缩放：不强制 1080×1920 / 1920×1080，
+     * 只保证整张图落进屏幕内（长边不超过屏幕），居中显示、不变形、不裁切。
+     */
+    private fun loadOriginalImage(url: String, target: ImageView) {
+        executor.execute {
+            try {
+                val conn = URL(url).openConnection() as HttpURLConnection
+                conn.connectTimeout = 10_000
+                conn.readTimeout = 15_000
+                conn.instanceFollowRedirects = true
+                val src = BitmapFactory.decodeStream(conn.inputStream)
+                conn.disconnect()
+                if (src == null) return@execute
+
+                target.post {
+                    if (target.parent == null) return@post
+                    val dm = resources.displayMetrics
+                    // 仅当原图超出屏幕时才等比缩小；原本比屏幕小的图保持原像素不动
+                    val scale = minOf(
+                        1f,
+                        dm.widthPixels.toFloat() / src.width,
+                        dm.heightPixels.toFloat() / src.height,
+                    )
+                    val w = maxOf(1, (src.width * scale).toInt())
+                    val h = maxOf(1, (src.height * scale).toInt())
+                    target.layoutParams = FrameLayout.LayoutParams(w, h).apply { gravity = Gravity.CENTER }
+                    target.scaleType = ImageView.ScaleType.FIT_CENTER
+                    target.clipToOutline = true
+                    target.outlineProvider = object : ViewOutlineProvider() {
+                        override fun getOutline(view: View, outline: Outline) {
+                            outline.setRoundRect(0, 0, view.width, view.height, sdpI(16f).toFloat())
+                        }
+                    }
+                    target.setImageBitmap(src)
+                }
+            } catch (e: Exception) {
+                // 静默降级：加载失败就留空，仍可点空白处关闭
+            }
+        }
     }
 
     private fun fullTime(iso: String): String {

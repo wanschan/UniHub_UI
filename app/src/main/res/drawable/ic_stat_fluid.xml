@@ -1,0 +1,16 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 通知栏 small icon：必须是纯白 silhouette，系统按主题着色 -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M12,3 L2.8,8.6 L12,14.2 L21.2,8.6 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M6.4,11.2 v4.1 c0,1.4 2.5,2.5 5.6,2.5 s5.6,-1.1 5.6,-2.5 v-4.1 L12,15.2 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M17.2,11 L17.2,15.2 L18.8,14.3 L18.8,10.1 Z" />
+</vector>

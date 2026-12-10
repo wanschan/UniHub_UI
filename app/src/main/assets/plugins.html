@@ -278,12 +278,8 @@
   .card__tags .badge-new{background:var(--accent-soft);color:var(--accent);font-weight:600;letter-spacing:.04em}
   .card__foot{
     margin-top:auto;padding-top:12px;border-top:1px solid var(--border);
-    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    display:flex;align-items:center;justify-content:flex-end;gap:8px;
   }
-  .rating{display:flex;align-items:center;gap:4px;font-size:10.5px;color:var(--ink-3);white-space:nowrap;font-family:var(--mono)}
-  .rating .star{color:var(--accent);font-size:12px}
-  .rating b{color:var(--text);font-size:11px;font-weight:600}
-  .rating .dot{opacity:.5;margin:0 1px}
   .get{
     appearance:none;border:1px solid var(--ink);
     background:var(--ink);color:var(--paper);
@@ -342,12 +338,13 @@
     flex:0 0 auto;
   }
   .m-stats{
-    display:grid;grid-template-columns:repeat(4,1fr);gap:10px;
+    display:flex;align-items:baseline;gap:10px;
     margin:22px 0;padding:15px 0;
     border-top:1px solid var(--border);border-bottom:1px solid var(--border);
   }
-  .m-stat b{display:block;font-size:16px;font-weight:600;letter-spacing:-.02em;font-family:var(--mono)}
-  .m-stat span{display:block;margin-top:5px;font-size:10.5px;color:var(--ink-3)}
+  .m-stat{display:flex;align-items:baseline;gap:8px}
+  .m-stat b{font-size:16px;font-weight:600;letter-spacing:-.02em;font-family:var(--mono)}
+  .m-stat span{font-size:10.5px;color:var(--ink-3)}
   .m-sec{margin-top:20px}
   .m-sec h4{margin:0 0 9px;font-size:13.5px;font-weight:600}
   .m-sec p{margin:0;font-size:12.8px;line-height:1.8;color:var(--ink-2)}
@@ -397,7 +394,6 @@
     .avatar{display:none}
     .hero{padding:26px 22px;min-height:0}
     .wrap{padding:0 14px}
-    .m-stats{grid-template-columns:repeat(2,1fr)}
     .shots{grid-template-columns:1fr}
     .m-head{flex-wrap:wrap}
     .m-install{order:4;width:100%}
@@ -501,8 +497,6 @@
           <span>排序</span>
           <select id="sortSel">
             <option value="recommend">推荐</option>
-            <option value="rating">评分最高</option>
-            <option value="users">用户最多</option>
             <option value="new">最新上架</option>
           </select>
         </label>
@@ -520,21 +514,23 @@
 <script>
 /* ---------------- 数据 ---------------- */
 const PLUGINS = [
-  {id:'lock', name:'智能门锁', dev:'UniHub 官方', cat:'校园生活', icon:'lock', tone:'accent', rating:4.8, reviews:1024, users:8600, date:'2026-12-01', featured:true, new:true, tags:['BLE 扫描','一键开门','常用设备'], desc:'扫描宿舍门锁并连接，枚举特征值，握手开门一整套测试台，支持长按固定常用设备。'},
-  {id:'map', name:'实景地图', dev:'UniHub 官方', cat:'实用工具', icon:'map', tone:'ink', rating:4.7, reviews:6890, users:94000, date:'2026-04-28', featured:true, tags:['校内导航','3D 校园'], desc:'3D 校园地图与建筑索引，男生宿舍 6F 视角，新生报到第一天也不会迷路。'}
+  {id:'lock', name:'智能门锁', dev:'UniHub 官方', cat:'校园生活', icon:'lock', tone:'accent', date:'2026-12-01', featured:true, new:true, tags:['BLE 扫描','一键开门','常用设备'], desc:'扫描宿舍门锁并连接，枚举特征值，握手开门一整套测试台，支持长按固定常用设备。'},
+  {id:'map', name:'实景地图', dev:'UniHub 官方', cat:'实用工具', icon:'map', tone:'ink', date:'2026-04-28', featured:true, tags:['校内导航','3D 校园'], desc:'3D 校园地图与建筑索引，男生宿舍 6F 视角，新生报到第一天也不会迷路。'},
+  {id:'pickup', name:'多多取件码', dev:'UniHub 官方', cat:'实用工具', icon:'package', tone:'accent', date:'2026-12-10', featured:true, new:true, tags:['拼多多','取件码','打开直达'], desc:'打开即直达拼多多取件码页，登录账号后可集中查看全部待取包裹，不用在 App 里翻层级。'},
+  {id:'devtest', name:'开发者测试', dev:'UniHub 官方', cat:'实用工具', icon:'flask', tone:'ink', date:'2026-12-10', new:true, tags:['流体云','课程表','免打扰'], desc:'课程表流体云预览测试台：大字时间地点、小字课程名与橙色上课倒计时，还能一键切换系统免打扰。'}
 ];
 
 const CATS = ['全部','精选','校园生活','实用工具'];
 const ICONS = {
   lock:'<rect x="5" y="11" width="14" height="9" rx="2.5"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
-  map:'<path d="M9 4 3.5 6.2v13.3L9 17.3l6 2.2 5.5-2.2V4L15 6.2 9 4Z"/><path d="M9 4v13.3M15 6.2v13.3"/>'
+  map:'<path d="M9 4 3.5 6.2v13.3L9 17.3l6 2.2 5.5-2.2V4L15 6.2 9 4Z"/><path d="M9 4v13.3M15 6.2v13.3"/>',
+  package:'<path d="M4 8.2 12 4l8 4.2v7.6L12 20l-8-4.2V8.2Z"/><path d="M4 8.2 12 12.5l8-4.3M12 12.5V20"/>',
+  flask:'<path d="M9 3h6M10 3v6.2L5.3 18a2 2 0 0 0 1.7 3h10a2 2 0 0 0 1.7-3L14 9.2V3"/><path d="M7.5 15h9"/>'
 };
 
 function iconSvg(key){
   return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" width="23" height="23">' + (ICONS[key] || ICONS.tag) + '</svg>';
 }
-function fmt(n){ return n >= 10000 ? (n/10000).toFixed(1).replace(/\.0$/,'') + '万' : String(n); }
-
 /* ---------------- 状态 ---------------- */
 let activeCat = '全部';
 let query = '';
@@ -603,8 +599,6 @@ function visiblePlugins(){
     if (!q) return true;
     return (p.name + p.dev + p.desc + p.cat + p.tags.join('')).toLowerCase().indexOf(q) !== -1;
   });
-  if (sortBy === 'rating') list = list.slice().sort((a,b) => b.rating - a.rating);
-  if (sortBy === 'users') list = list.slice().sort((a,b) => b.users - a.users);
   if (sortBy === 'new') list = list.slice().sort((a,b) => b.date.localeCompare(a.date));
   return list;
 }
@@ -620,8 +614,6 @@ function cardHtml(p){
     '<p class="card__desc">' + p.desc + '</p>' +
     '<div class="card__tags">' + tags + newTag + '</div>' +
     '<div class="card__foot">' +
-      '<div class="rating"><span class="star">★</span><b>' + p.rating.toFixed(1) + '</b>' +
-        '<span>(' + fmt(p.reviews) + ')</span><span class="dot">·</span><span>' + fmt(p.users) + '人</span></div>' +
       '<button class="get' + (on ? ' is-on' : '') + '" data-id="' + p.id + '">' + (on ? '已安装' : '获取') + '</button>' +
     '</div>' +
   '</article>';
@@ -678,9 +670,6 @@ function openDetail(id){
       '<button class="m-close" aria-label="关闭">×</button>' +
     '</div>' +
     '<div class="m-stats">' +
-      '<div class="m-stat"><b>' + p.rating.toFixed(1) + '</b><span>用户评分</span></div>' +
-      '<div class="m-stat"><b>' + fmt(p.reviews) + '</b><span>评价数</span></div>' +
-      '<div class="m-stat"><b>' + fmt(p.users) + '</b><span>使用者</span></div>' +
       '<div class="m-stat"><b>' + p.date.slice(0,7).replace('-','.') + '</b><span>上架时间</span></div>' +
     '</div>' +
     '<div class="m-sec"><h4>关于这个插件</h4><p>' + p.desc + '插件已在 UniHub 官方仓库完成兼容性与隐私检查，安装后会出现在首页「快捷启动」里，可随时关闭或卸载。</p></div>' +

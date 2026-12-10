@@ -21,6 +21,8 @@ object Plugins {
     const val ID_LOCK = "lock"            // 智能门锁（demo：从插件库获取后部署）
     const val ID_TIMETABLE = "timetable"  // 课程表 Pro（暂未接，先搁置）
     const val ID_MAP = "map"              // 实景地图（demo：落到 CampusMapActivity）
+    const val ID_PICKUP = "pickup"        // 多多取件码（打开即直达拼多多取件码页）
+    const val ID_DEVTEST = "devtest"      // 开发者测试（课程表流体云预览台）
 
     data class Plugin(
         val id: String,
@@ -33,7 +35,9 @@ object Plugins {
     val CATALOG = mapOf(
         ID_LOCK to Plugin(ID_LOCK, "智能门锁", "BLE 测试台 · 扫描门锁并开门", "lock"),
         ID_MAP to Plugin(ID_MAP, "实景地图", "3D 校园 · 男生宿舍 6F", "map"),
+        ID_PICKUP to Plugin(ID_PICKUP, "多多取件码", "拼多多取件码 · 打开直达", "package"),
         ID_TIMETABLE to Plugin(ID_TIMETABLE, "课程表 Pro", "同步教务课表 · 考试周提醒", "course"),
+        ID_DEVTEST to Plugin(ID_DEVTEST, "开发者测试", "课程表流体云 · 预览与免打扰", "flask"),
     )
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(SP, Context.MODE_PRIVATE)
@@ -59,6 +63,9 @@ object Plugins {
         sp(ctx).edit(commit = true) { putString(KEY_INSTALLED, cur.joinToString(",")) }
     }
 
-    /** 默认预装：实景地图。智能门锁需从插件库「获取」后才出现 */
-    private fun defaultInstalled(): List<String> = listOf(ID_MAP)
+    /**
+     * 默认预装：无。所有插件（含实景地图、多多取件码）都需从插件库「获取」后才出现。
+     * 约定：新做的插件一律不默认预装，这里保持 emptyList()。
+     */
+    private fun defaultInstalled(): List<String> = emptyList()
 }

@@ -5,6 +5,11 @@
     <!-- 登录验证码走 Brevo 事务邮件接口 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- 开发者测试插件：流体云卡片推送到下拉通知栏 -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- 流体云卡片的「开启免打扰」开关 -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+
     <!-- 圈子发布选图：API 33+ 用细分媒体权限，旧版本退回整读 -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
     <uses-permission
@@ -88,6 +93,13 @@
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"
             android:theme="@style/Theme.UniHub" />
 
+        <!-- 多多取件码：打开即直达拼多多取件码页 -->
+        <activity
+            android:name=".ui.PickupCodeActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"
+            android:theme="@style/Theme.UniHub" />
+
         <!-- 校园服务：成绩单 / 校历 / 空闲教室 / 学习资料 -->
         <activity
             android:name=".ui.GradesActivity"
@@ -127,6 +139,23 @@
             android:name=".ui.PostDetailActivity"
             android:exported="false"
             android:theme="@style/Theme.UniHub" />
+
+        <!-- 开发者测试：课程表流体云预览 + 免打扰开关 -->
+        <activity
+            android:name=".ui.DevTestActivity"
+            android:exported="false"
+            android:theme="@style/Theme.UniHub" />
+
+        <!-- 流体云通知栏卡片：免打扰按钮 + 每分钟刷新倒计时。
+             广播用 setPackage 限定本包，exported=false 只收自家发出的。 -->
+        <receiver
+            android:name=".ui.FluidCloudReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.example.applicationoneapp.fluidcloud.DND" />
+                <action android:name="com.example.applicationoneapp.fluidcloud.TICK" />
+            </intent-filter>
+        </receiver>
 
     </application>
 

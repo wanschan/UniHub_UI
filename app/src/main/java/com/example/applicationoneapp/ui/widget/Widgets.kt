@@ -60,6 +60,8 @@ open class PageShell(context: Context) : LinearLayout(context) {
     val sheet: FrameLayout
     val body: ScrollView
     val bodyContent: LinearLayout
+    /** 页面底部固定区：在滚动容器之外，分组重绘 / 面板切换 / 下拉刷新都不会把它挤掉 */
+    val footer: FrameLayout
     private var swipe: SwipeRefreshLayout? = null
 
     init {
@@ -75,6 +77,10 @@ open class PageShell(context: Context) : LinearLayout(context) {
         addView(sheetBox, LinearLayout.LayoutParams(MP, 0, 1f))
         sheet = FrameLayout(context)
         sheetBox.addView(sheet, FrameLayout.LayoutParams(MP, MP))
+
+        // 固定底栏：独立于 sheet 的滚动内容，切页时随整页平移，但不受分组重绘影响
+        footer = FrameLayout(context).apply { visibility = View.GONE }
+        addView(footer, LinearLayout.LayoutParams(MP, WC))
 
         body = ScrollView(context).apply {
             isFillViewport = true
@@ -114,6 +120,16 @@ open class PageShell(context: Context) : LinearLayout(context) {
         swipe?.isRefreshing = false
     }
 
+    /**
+     * 往固定底栏放内容。底栏在 sheet 滚动区之外，任何 renderGroups / removeAllViews /
+     * 面板切换动画都动不到它，调用多少次都只有一份，适合放「获取插件」这种常驻入口。
+     */
+    fun setFooter(view: View) {
+        footer.removeAllViews()
+        footer.addView(view, FrameLayout.LayoutParams(MP, WC))
+        footer.visibility = View.VISIBLE
+    }
+
     fun addHead(view: View, padH: Float = 20f) {
         val ctx = context
         head.setPadding(ctx.sdpI(padH), ctx.sdpI(56f), ctx.sdpI(padH), 0)
@@ -136,6 +152,8 @@ open class PageShell(context: Context) : LinearLayout(context) {
     fun setFloatingBarInset(px: Int) {
         floatingBarInset = px
         body.setPadding(body.paddingLeft, body.paddingTop, body.paddingRight, bodyBottomBase + floatingBarInset)
+        // 底栏同样要让开悬浮导航条，否则「获取插件」会被药丸盖住
+        footer.setPadding(footer.paddingLeft, footer.paddingTop, footer.paddingRight, floatingBarInset)
     }
 }
 

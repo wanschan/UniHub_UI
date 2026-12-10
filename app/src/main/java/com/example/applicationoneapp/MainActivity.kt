@@ -21,10 +21,12 @@ import com.example.applicationoneapp.ui.CalendarActivity
 import com.example.applicationoneapp.ui.CampusMapActivity
 import com.example.applicationoneapp.ui.ComposePostActivity
 import com.example.applicationoneapp.ui.EmptyRoomActivity
+import com.example.applicationoneapp.ui.DevTestActivity
 import com.example.applicationoneapp.ui.GradesActivity
 import com.example.applicationoneapp.ui.LoginActivity
 import com.example.applicationoneapp.ui.MaterialsActivity
 import com.example.applicationoneapp.ui.PluginsActivity
+import com.example.applicationoneapp.ui.PickupCodeActivity
 import com.example.applicationoneapp.ui.PostDetailActivity
 import com.example.applicationoneapp.ui.SmartLockActivity
 import com.example.applicationoneapp.common.ThemePrefs
@@ -174,10 +176,14 @@ class MainActivity : AppCompatActivity() {
             page.alpha = 0f
             page.visibility = View.INVISIBLE
             page.sheet.translationX = resources.displayMetrics.widthPixels.toFloat()
+            // 固定底栏（如「获取插件」）必须与 sheet 同步平移，否则切页时
+            // sheet 划走了它却停在原地，等动画结束才随整页 INVISIBLE——即短暂暂留。
+            page.footer.translationX = resources.displayMetrics.widthPixels.toFloat()
         }
         pages[0].alpha = 1f
         pages[0].visibility = View.VISIBLE
         pages[0].sheet.translationX = 0f
+        pages[0].footer.translationX = 0f
         setContentView(rootView)
         setupSystemBars(rootView)
         tabBar.select(0)
@@ -286,7 +292,9 @@ class MainActivity : AppCompatActivity() {
             HomeGroups.ITEM_GEO -> toast.show("虚拟位置 · 即将开放")
             Plugins.ID_LOCK -> openPage(SmartLockActivity::class.java)
             Plugins.ID_MAP -> openPage(CampusMapActivity::class.java)
+            Plugins.ID_PICKUP -> openPage(PickupCodeActivity::class.java)
             Plugins.ID_TIMETABLE -> openPage(BrowserActivity::class.java)
+            Plugins.ID_DEVTEST -> openPage(DevTestActivity::class.java)
             else -> toast.show("功能即将开放")
         }
     }
@@ -329,6 +337,7 @@ class MainActivity : AppCompatActivity() {
         to.visibility = View.VISIBLE
         to.alpha = 1f
         to.sheet.translationX = dir * widthPx
+        to.footer.translationX = dir * widthPx
         to.z = 3f
         from.z = 2f
 
@@ -343,10 +352,13 @@ class MainActivity : AppCompatActivity() {
                 from.alpha = 0f
                 from.head.alpha = 1f
                 from.sheet.translationX = widthPx
+                from.footer.translationX = widthPx
                 from.z = 1f
                 animating = false
             }.start()
+        to.footer.animate().translationX(0f).setDuration(420).setInterpolator(path).start()
         from.sheet.animate().translationX(-dir * widthPx).setDuration(420).setInterpolator(path).start()
+        from.footer.animate().translationX(-dir * widthPx).setDuration(420).setInterpolator(path).start()
 
         current = target
         if (target == 3) {
@@ -359,10 +371,12 @@ class MainActivity : AppCompatActivity() {
         val widthPx = resources.displayMetrics.widthPixels.toFloat()
         pages.forEachIndexed { i, page ->
             page.sheet.animate().cancel()
+            page.footer.animate().cancel()
             page.visibility = if (i == target) View.VISIBLE else View.INVISIBLE
             page.alpha = if (i == target) 1f else 0f
             page.head.alpha = 1f
             page.sheet.translationX = if (i == target) 0f else widthPx
+            page.footer.translationX = if (i == target) 0f else widthPx
         }
         animating = false
         current = target

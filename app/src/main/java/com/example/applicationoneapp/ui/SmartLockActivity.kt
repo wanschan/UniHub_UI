@@ -691,6 +691,7 @@ class SmartLockActivity : BasePageActivity() {
 
     // ------------------------------------------------------------ 连接 / GATT
 
+    @SuppressLint("MissingPermission")
     private fun connectWithRetry(device: BluetoothDevice) {
         retryCount = 0
         pendingConnectDevice = device

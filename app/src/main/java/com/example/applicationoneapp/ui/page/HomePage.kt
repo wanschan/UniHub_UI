@@ -48,6 +48,8 @@ class HomePage(
     private val panels = mutableListOf<View>()
     /** 工具启动面板里的「分组区」容器，增删常用后重绘 */
     private lateinit var toolsGroupsBox: LinearLayout
+    /** 面板切换容器：分组增删后要强制它重新测量，否则 ScrollView 会用旧高度裁掉下面的组 */
+    private lateinit var panelsBox: FrameLayout
 
     private var panelIndex = 0
     private lateinit var scanPreview: CameraPreview
@@ -101,8 +103,8 @@ class HomePage(
             segItems.add(tv)
         }
 
-        // ---- 面板：CAMPUS / 插件入口只在「工具启动」里出现
-        val panelsBox = FrameLayout(ctx)
+        // ---- 面板：CAMPUS / NFC / 扫码（「获取插件」入口已移到 footer，见下方）
+        panelsBox = FrameLayout(ctx)
         root.addView(panelsBox, LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(18f) })
         panels.add(buildToolsPanel())
         panels.add(buildNfcPanel())
@@ -112,6 +114,12 @@ class HomePage(
             v.visibility = if (i == 0) View.VISIBLE else View.GONE
         }
         switchPanel(0)
+
+        // 「获取插件」放进 PageShell 固定底栏（sheet 滚动区之外）：
+        // 分组重绘（toolsGroupsBox.removeAllViews）和面板切换动画都碰不到它，
+        // 编辑常用 / 下拉刷新 / 切 NFC 扫码面板后它都还在。
+        footer.setPadding(ctx.sdpI(20f), 0, ctx.sdpI(20f), footer.paddingBottom)
+        setFooter(buildPluginsEntry())
     }
 
     /** 底部通栏入口：左图标 + 标题副标题 + 右箭头 */
@@ -175,10 +183,6 @@ class HomePage(
         toolsGroupsBox = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         panel.addView(toolsGroupsBox, LinearLayout.LayoutParams(MP, WC))
 
-        panel.addView(buildPluginsEntry(), LinearLayout.LayoutParams(MP, WC).apply {
-            topMargin = ctx.sdpI(12f)
-        })
-
         renderGroups()
         return panel
     }
@@ -188,44 +192,72 @@ class HomePage(
         if (::toolsGroupsBox.isInitialized) renderGroups()
     }
 
-    /** 按 HomeGroups 配置重绘「常用」与其余组 */
+    /**
+     * 按 HomeGroups 配置重绘「常用」与其余组。
+     *
+     * 关键：先在 [pending] 里把整页分组全部构造好，最后才一次性 removeAllViews + 添加。
+     * 这样任何一处构造抛异常都不会把已经画好的分组擦掉（旧实现边删边加，中途抛异常
+     * 就会出现「只剩常用、其余组和按钮全没了」的半截页面）。每组各自 runCatching，
+     * 坏数据只影响那一组，不连累其它组。
+     */
     private fun renderGroups() {
         val ctx = context
-        toolsGroupsBox.removeAllViews()
+        data class Row(val view: View, val lp: LinearLayout.LayoutParams? = null)
+        val pending = mutableListOf<Row>()
 
         // 常用组：常驻显示；空时给一行提示，长按任意功能可加入
-        val favs = HomeGroups.favorites(ctx)
-        toolsGroupsBox.addView(groupHeader("常用", true))
-        if (favs.isEmpty()) {
-            toolsGroupsBox.addView(TextView(ctx).apply {
-                text = "常用为空 · 长按下方功能或插件可设为常用"
-                textSize = 13f
-                setTextColor(Ui.color(ctx, R.color.ink_4))
-                setPadding(0, ctx.sdpI(2f), 0, ctx.sdpI(6f))
-            })
-        } else {
-            toolsGroupsBox.addView(itemsGrid(favs))
+        runCatching {
+            pending += Row(groupHeader("常用", true))
+            val favs = HomeGroups.favorites(ctx)
+            if (favs.isEmpty()) {
+                pending += Row(TextView(ctx).apply {
+                    text = "常用为空 · 长按下方功能或插件可设为常用"
+                    textSize = 13f
+                    setTextColor(Ui.color(ctx, R.color.ink_4))
+                    setPadding(0, ctx.sdpI(2f), 0, ctx.sdpI(6f))
+                })
+            } else {
+                pending += Row(itemsGrid(favs))
+            }
         }
 
         // 其余组（用户自定义 / 内置「校园服务」）
-        HomeGroups.groups(ctx).forEach { group ->
-            if (group.items.isEmpty()) return@forEach
-            toolsGroupsBox.addView(
-                groupHeader(group.title, false),
-                LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(24f) },
-            )
-            toolsGroupsBox.addView(itemsGrid(group.items))
+        runCatching {
+            HomeGroups.groups(ctx).forEach { group ->
+                if (group.items.isEmpty()) return@forEach
+                runCatching {
+                    pending += Row(
+                        groupHeader(group.title, false),
+                        LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(24f) },
+                    )
+                    pending += Row(itemsGrid(group.items))
+                }
+            }
         }
 
         // 已安装插件：从插件库「获取」后出现在这里
-        val installed = Plugins.installed(ctx)
-        if (installed.isNotEmpty()) {
-            toolsGroupsBox.addView(
-                groupHeader("插件", false),
-                LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(24f) },
-            )
-            toolsGroupsBox.addView(itemsGrid(installed))
+        runCatching {
+            val installed = Plugins.installed(ctx)
+            if (installed.isNotEmpty()) {
+                pending += Row(
+                    groupHeader("插件", false),
+                    LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(24f) },
+                )
+                pending += Row(itemsGrid(installed))
+            }
         }
+
+        // 一次性提交：先清空再按顺序添加，然后强制父级重新测量，
+        // 避免 ScrollView 沿用旧高度把新增的组裁掉。
+        toolsGroupsBox.removeAllViews()
+        pending.forEach { (v, lp) ->
+            if (lp == null) toolsGroupsBox.addView(v) else toolsGroupsBox.addView(v, lp)
+        }
+        toolsGroupsBox.forceLayout()
+        if (::panelsBox.isInitialized) panelsBox.forceLayout()
+        // 防御：footer 是 PageShell 固定底栏，正常不会被任何重绘碰到；
+        // 万一历史状态把它置 GONE，每次重绘分组时都强制拉回可见。
+        if (footer.visibility != View.VISIBLE) footer.visibility = View.VISIBLE
     }
 
     /** 组标题行：左标题 + 可选右侧「编辑」小按钮 */
@@ -256,7 +288,7 @@ class HomePage(
         return row
     }
 
-    /** 功能网格：2 列 */
+    /** 功能网格：2 列，成对各占半宽；最后落单的一个补等宽占位，保持同样宽度并独占一行 */
     private fun itemsGrid(items: List<String>): View {
         val ctx = context
         val box = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
@@ -271,6 +303,14 @@ class HomePage(
                     LinearLayout.LayoutParams(0, WC, 1f).apply {
                         if (i == 0) rightMargin = ctx.sdpI(6f) else leftMargin = ctx.sdpI(6f)
                     },
+                )
+            }
+            // 落单时补一个等宽隐形占位：让最后一张卡片保持半宽（和上面一样长），
+            // 独占一行、右边留空，而不是被 weight 拉满整行显得长短不一。
+            if (pair.size == 1) {
+                row.addView(
+                    View(ctx),
+                    LinearLayout.LayoutParams(0, WC, 1f).apply { leftMargin = ctx.sdpI(6f) },
                 )
             }
         }
@@ -356,7 +396,9 @@ class HomePage(
         HomeGroups.ITEM_BROWSER -> R.drawable.ic_course
         Plugins.ID_LOCK -> R.drawable.ic_tool_lock
         Plugins.ID_MAP -> R.drawable.ic_tool_map
+        Plugins.ID_PICKUP -> R.drawable.ic_tool_package
         Plugins.ID_TIMETABLE -> R.drawable.ic_course
+        Plugins.ID_DEVTEST -> R.drawable.ic_course
         else -> R.drawable.ic_tool_map
     }
 
@@ -373,7 +415,9 @@ class HomePage(
         HomeGroups.ITEM_BROWSER -> R.color.tint_blue_bg to R.color.tint_blue_fg
         Plugins.ID_LOCK -> R.color.tint_purple_bg to R.color.tint_purple_fg
         Plugins.ID_MAP -> R.color.tint_blue_bg to R.color.tint_blue_fg
+        Plugins.ID_PICKUP -> R.color.tint_sand_bg to R.color.tint_sand_fg
         Plugins.ID_TIMETABLE -> R.color.tint_clay_bg to R.color.tint_clay_fg
+        Plugins.ID_DEVTEST -> R.color.tint_sage_bg to R.color.tint_sage_fg
         else -> R.color.tint_blue_bg to R.color.tint_blue_fg
     }
 
@@ -393,6 +437,10 @@ class HomePage(
             .setNegativeButton("取消", null)
             .setPositiveButton("完成") { _, _ ->
                 val picked = catalog.filterIndexed { i, _ -> checked[i] }
+                // 自洽修复：勾选了插件却不在已安装列表（历史脏数据 / SP 被清）时，
+                // 自动补装，否则会出现「常用里有插件卡、插件组整个消失」的分裂状态。
+                picked.filter { it in Plugins.CATALOG && !Plugins.isInstalled(ctx, it) }
+                    .forEach { Plugins.install(ctx, it) }
                 HomeGroups.saveFavorites(ctx, picked)
                 renderGroups()
                 toast(if (picked.isEmpty()) "常用已清空" else "已更新常用")

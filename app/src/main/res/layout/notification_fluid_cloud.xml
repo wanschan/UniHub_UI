@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 系统通知栏里的流体云卡片。RemoteViews 只支持 framework View，不能用 AppCompat/自定义控件。 -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/fc_root"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:orientation="vertical"
+    android:background="@drawable/bg_fc_card"
+    android:paddingStart="20dp"
+    android:paddingTop="18dp"
+    android:paddingEnd="20dp"
+    android:paddingBottom="16dp">
+
+    <TextView
+        android:id="@+id/fc_tag"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:text="● 课程表流体云"
+        android:textColor="#9AA0AC"
+        android:textSize="11sp"
+        android:letterSpacing="0.08" />
+
+    <TextView
+        android:id="@+id/fc_time"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:gravity="center_horizontal"
+        android:includeFontPadding="false"
+        android:text="--:-- – --:--"
+        android:textColor="#FFFFFFFF"
+        android:textSize="28sp"
+        android:typeface="monospace" />
+
+    <TextView
+        android:id="@+id/fc_place"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:gravity="center_horizontal"
+        android:includeFontPadding="false"
+        android:text="-"
+        android:textColor="#FFFFFFFF"
+        android:textSize="21sp" />
+
+    <TextView
+        android:id="@+id/fc_course"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:gravity="center_horizontal"
+        android:text="-"
+        android:textColor="#9AA0AC"
+        android:textSize="13sp" />
+
+    <TextView
+        android:id="@+id/fc_countdown"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="16dp"
+        android:gravity="center_horizontal"
+        android:includeFontPadding="false"
+        android:text="-"
+        android:textColor="#FFE8663A"
+        android:textSize="20sp"
+        android:textStyle="bold" />
+
+    <!-- RemoteViews 不支持裸 <View> 当分隔线，用空 TextView + 背景代替 -->
+    <TextView
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:layout_marginTop="18dp"
+        android:layout_marginBottom="14dp"
+        android:background="#2E313A" />
+
+    <TextView
+        android:id="@+id/fc_dnd"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="@drawable/bg_fc_dnd"
+        android:gravity="center"
+        android:paddingTop="11dp"
+        android:paddingBottom="11dp"
+        android:text="开启免打扰"
+        android:textColor="#FFE8663A"
+        android:textSize="14sp" />
+</LinearLayout>
