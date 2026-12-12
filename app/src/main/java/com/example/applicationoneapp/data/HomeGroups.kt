@@ -44,7 +44,7 @@ object HomeGroups {
         ITEM_CALENDAR -> "校历"
         ITEM_ROOMS -> "空闲教室"
         ITEM_BROWSER -> "课表浏览器"
-        else -> Plugins.CATALOG[id]?.name ?: id
+        else -> Plugins.nameOf(id)
     }
 
     /** id 是否是可放入组 / 常用的合法功能（内置功能，或已安装的插件） */

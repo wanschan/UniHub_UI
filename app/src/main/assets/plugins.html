@@ -513,12 +513,10 @@
 
 <script>
 /* ---------------- 数据 ---------------- */
-const PLUGINS = [
-  {id:'lock', name:'智能门锁', dev:'UniHub 官方', cat:'校园生活', icon:'lock', tone:'accent', date:'2026-12-01', featured:true, new:true, tags:['BLE 扫描','一键开门','常用设备'], desc:'扫描宿舍门锁并连接，枚举特征值，握手开门一整套测试台，支持长按固定常用设备。'},
-  {id:'map', name:'实景地图', dev:'UniHub 官方', cat:'实用工具', icon:'map', tone:'ink', date:'2026-04-28', featured:true, tags:['校内导航','3D 校园'], desc:'3D 校园地图与建筑索引，男生宿舍 6F 视角，新生报到第一天也不会迷路。'},
-  {id:'pickup', name:'多多取件码', dev:'UniHub 官方', cat:'实用工具', icon:'package', tone:'accent', date:'2026-12-10', featured:true, new:true, tags:['拼多多','取件码','打开直达'], desc:'打开即直达拼多多取件码页，登录账号后可集中查看全部待取包裹，不用在 App 里翻层级。'},
-  {id:'devtest', name:'开发者测试', dev:'UniHub 官方', cat:'实用工具', icon:'flask', tone:'ink', date:'2026-12-10', new:true, tags:['流体云','课程表','免打扰'], desc:'课程表流体云预览测试台：大字时间地点、小字课程名与橙色上课倒计时，还能一键切换系统免打扰。'}
-];
+/* 离线兜底页：不再内置任何可本地安装的插件。
+   所有插件（门锁 / 地图 / 取件码 / 课程表 / 开发者测试）已迁到在线插件仓库，
+   只有联网从在线插件库获取、把入口 HTML 下载到本机后才能使用。 */
+const PLUGINS = [];
 
 const CATS = ['全部','精选','校园生活','实用工具'];
 const ICONS = {
@@ -624,7 +622,7 @@ function render(){
   const list = visiblePlugins();
   listCount.textContent = '共 ' + list.length + ' 个插件' + (query ? ' · 搜索「' + query.trim() + '」' : '');
   if (!list.length){
-    grid.innerHTML = '<div class="empty"><b>没有找到匹配的插件</b>换个关键词，或者切换到「全部」看看</div>';
+    grid.innerHTML = '<div class="empty"><b>当前处于离线状态</b>插件入口已全部迁到线上仓库，联网后会自动加载在线插件库，届时可从网页获取安装。</div>';
     return;
   }
   grid.innerHTML = list.map(cardHtml).join('');
@@ -730,12 +728,8 @@ document.getElementById('devBtn').addEventListener('click', () => {
   window.location.href = 'plugins-dev.html';
 });
 document.getElementById('promoBtn').addEventListener('click', () => {
-  if (installed.has('lock')){ toast('智能门锁 已安装'); return; }
-  installed.add('lock');
-  syncNative('lock', true);
-  saveInstalled();
-  render();
-  toast('已安装「智能门锁」');
+  if (bridged){ toast('请保持联网，从在线插件库获取插件'); return; }
+  toast('请打开 App 并联网，从在线插件库获取');
 });
 
 /* ---------------- 主题 ---------------- */

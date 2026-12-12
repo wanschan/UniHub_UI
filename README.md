@@ -10,7 +10,7 @@
 ![minSdk](https://img.shields.io/badge/minSdk-24-3DDC84?logo=android&logoColor=white)
 ![targetSdk](https://img.shields.io/badge/targetSdk-37-3DDC84?logo=android&logoColor=white)
 ![No XML](https://img.shields.io/badge/Layout-XML%20Free-E8663A)
-![version](https://img.shields.io/badge/version-26w50a-E8663A)
+![version](https://img.shields.io/badge/version-26w50b-E8663A)
 ![License](https://img.shields.io/badge/License-未声明-lightgrey)
 
 </div>
@@ -204,14 +204,41 @@ python tools/preview_timetable.py     # → design/preview-timetable-import.png
 
 首页所有入口的最下面是一条通栏「获取插件」，点开进 `PluginsActivity`：
 
-- 页面本体是 `design/plugins.html`，原样装进 `assets/plugins.html`（页面里没有外链 CDN，全离线）；
-  `design/plugins-dev.html`（开发者文档）也一起进 `assets/`，页面里的「开发者文档 →」跳转不会 404
-- Windows 上的 `file:///C:/.../design/plugins.html` 在模拟器里读不到，所以**改完设计稿要同步复制一次**：
-  `cp design/plugins.html design/plugins-dev.html app/src/main/assets/`
+- `design/plugins.html` 是设计预览稿（保留满列表出截图），`design/plugins-dev.html` 是开发者文档；
+  两者只用于出图 / 预览，不参与运行时
+- `assets/plugins.html` 是**运行时离线兜底页**：插件已全部迁到线上仓库，这一页的 `PLUGINS` 数组为空，
+  断网时只显示「当前处于离线状态」提示。它不再从 design 复制——两者职责已分离，别再互相覆盖
+- 页面里没有外链 CDN，全离线；WebPluginActivity 打开的是从线上下载到 `filesDir` 的插件 H5，跟这里无关
 - 不另起原生标题栏：页面自己的 sticky 顶栏（品牌 + 搜索 + 主题）就是唯一一条 bar，
   进 App 时（`?app=1`，或检测到宿主注入的 `window.UniHubPlugins`）由页面在顶栏左侧注入圆形返回键
 - 主题跟随 App：`?dark=0|1` 优先，其次页面自己的 `uh-theme`；WebView 关掉 `forceDark`，避免反色反两次
 - 验收截图：`design/preview-plugins-light.png`、`design/preview-plugins-dark.png`、`design/preview-plugins-dev.png`
+
+### 远程插件仓库（插件放在网页上，更新不用重装客户端）
+
+线上地址：**<https://wanschan.github.io/unihub/plugins/>**（仓库 `wanschan/unihub` 的 `/plugins/` 子目录）。
+源目录 `plugin_repo/`：`manifest.json`（插件清单，每项带 `version`）、`index.html`（在线插件库，运行时拉 manifest）、
+`p/<id>/index.html`（每个插件本体的自包含 HTML）。
+
+仓库现有 8 个插件，分两类：
+- **纯网页插件**（`notes` / `countdown`）：功能整个写在 HTML 里，`localStorage` 存数据。
+- **网页启动器**（`lock` / `map` / `pickup` / `taobao_pickup` / `timetable` / `devtest`）：入口与说明从网页拉取，
+  页面上一个「打开」按钮经 `UniHubPluginHost.openNative(id)` 调起 APK 里对应的原生模块。这六个功能**不再内置可直接用**——
+  必须先联网从在线插件库获取、把入口 HTML 下载到 `filesDir/plugin_repo/<id>/index.html` 后，首页才会出现卡片；
+  未下载时任何入口都到不了原生页（`MainActivity.openItem` 已删本地直接路由，`WebPluginActivity.openNative` 只认白名单）。
+
+**改插件 / 上新插件只改网页，不碰 Android 代码：**
+1. 纯网页插件：编辑 `plugin_repo/p/<id>/index.html`，并把 `manifest.json` 里那项的 `version` 加 1。
+2. 网页启动器：改 `manifest.json` 里那项的 `name`/`desc`/`tips`/`version`，然后 `python tools/make_plugin_pages.py`
+   重新生成 `p/<id>/index.html`（带 `launch` 字段的插件才会生成，脚本不覆盖纯网页插件的手写页面）。
+3. 上新插件：在 `manifest.json` 的 `plugins` 数组追加一项
+   （`id`/`name`/`desc`/`icon`/`tone`/`version`/`entry`/`tags`；要调原生模块就再加 `launch`），并放好入口 HTML。
+4. 发布：`python tools/plugin_repo_deploy.py`（幂等，读 Windows 凭据管理器里的 GitHub PAT，推完自动等 Pages 构建并验站）。
+
+客户端检测到本地版本小于远端 `version` 时，插件库按钮变成「更新」，点一下即重新下载，无需重装 APK。
+仓库地址可在 `local.properties` 用 `plugin.repoBase` 覆盖（默认 `https://wanschan.github.io/unihub/plugins`）。
+断网时 `PluginsActivity` 回退到 assets 里的本地插件库——那一页只显示「当前处于离线状态」提示，装不了任何插件；
+联网恢复后自动回到在线插件库。
 
 ### 校园服务（二级页面）
 
@@ -620,32 +647,33 @@ python tools/pages_deploy.py        # 建仓/更新 → 开 Pages → 等构建 
 
 ## 更新公告
 
-### 26w50a · 2026-12-10
+### 26w50b · 2026-12-12
 
-课表按周数显示、点赞跨页一致；新增流体云通知栏与两个插件，圈子大图查看与切页底栏一并打磨。
+插件库整体搬到线上、成绩单可以导入，首页再点一次「首页」滑出今日总览。
 
 **新增**
 
-- 课表周数切换条：左右箭头切周，点中间自定义当前周 / 总周数 / 开学日期，网格只画当前周有课的课程
-- 圈子点赞状态跨页一致：点过赞的爱心在列表和详情页都是红的（需重新部署 circles-api 云函数）
-- 课程表流体云通知栏：下一节课的时间 / 地点 / 倒计时常驻下拉栏，每分钟刷新，支持推送 / 移除与免打扰开关
-- 两个新插件（均不预装，需到插件库获取）：多多取件码（直达取件页）、开发者测试（流体云预览测试台）
+- **首页总览**：在「首页」Tab 上再点一次「首页」滑出，再点一次或按返回键收起；不新开页面，悬浮导航条位置 / 高度 / 四个 Tab 全部保持原样
+- 总览顶部两行**华文中宋**大字「最近的作业」「还有 X 天 Y 小时截止」，水平居中；下面小字写「课程名 的作业 · 截止时间」，倒计时每 30 秒刷新
+- 总览中部「最近要上的课」横向卡片：今日 / 明日 / 周X课程标签 + 课程名 + 「第 N 节起 · 地点」；今天只看还没下课的课，往后最多看 7 天，按周次过滤单双周
+- 总览底部「工具启动」常用入口 4 列网格，末尾固定一格「更多」直达插件库；内容在状态栏与导航条之间垂直居中
+- **在线插件仓库**：插件内容放在 GitHub Pages，插件库读 `manifest.json`、点「获取」把 HTML 下载进本地，`version` 变了按钮变「更新」——上架 / 更新插件不再需要发新版 APK
+- **六个旧原生插件改为「网页启动器」**：门锁 / 地图 / 取件码 / 淘宝取件码 / 课程表 / 开发者测试 / 成绩单的原生能力仍在 APK 里，但入口必须从在线仓库获取，未下载前任何入口都到不了
+- **成绩单导入**：内置浏览器新增「成绩」模式，在教务成绩查询页点「导入当前页成绩」；成绩单页改为绩点总览（GPA / 已修学分 / 课程数）+ 按学年学期筛选，教务没给绩点时按 4.0 制兜底换算
+- 淘宝取件码插件（直达菜鸟取件页）、作业数据仓库、华文中宋全局缓存、工具入口统一映射 `ToolVisuals` / `ItemRouter`
 
 **改进**
 
-- 删除内置示例课表；长按「导入课表」按钮清空课表
-- 换上一整套新图标（爱心 / 全局设置 / 编辑组 / 更多 / 智能门锁 / 退出登录 / 常见问题）
-- 点赞改爱心图标 + 数字，评论数移除；退出登录加图标并对齐菜单行
-- 插件库去掉评分 / 人次统计，排序只留「推荐 / 最新上架」；首页卡片奇数行右边界对齐
-- 「获取插件」入口移到固定底栏常驻，切页时随工具页一起平移；所有插件取消默认预装
+- 流体云通知卡片压成两行：行 1 时间 + 地点，行 2 课程名 + 倒计时，内边距收紧
+- 智能门锁：已固定的设备按钮改为「开门」，点击自动扫到该 MAC → 连接 → 写开门帧，15 秒扫描超时兜底
+- 节次作息时间表统一到 `TimetableStore`，课表页与总览页不会再出现两套时间
 
-**修复**
+**说明**
 
-- 编辑常用时勾选插件自动补装，避免插件组消失
-- 切页时「获取插件」底栏不再短暂暂留
-- 圈子大图：点图片 / 空白处可关闭，返回键只关看图不退出详情页；背景改半透明压黑，图片按原始宽高比显示
+- 插件库依赖 `PLUGIN_REPO_BASE`（GitHub Pages 地址），离线时用 `assets/plugins.html` 兜底
+- 本次无云函数与接口变更，后端无需重新部署
 
-完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w50a` 表示 2026 年第 50 周的第 1 次更新。
+完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w50b` 表示 2026 年第 50 周的第 2 次更新。
 
 ---
 

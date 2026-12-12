@@ -21,6 +21,7 @@ import com.example.applicationoneapp.data.HomeGroups
 import com.example.applicationoneapp.data.Plugins
 import com.example.applicationoneapp.ui.widget.CameraPreview
 import com.example.applicationoneapp.ui.widget.PageShell
+import com.example.applicationoneapp.ui.widget.ToolVisuals
 import com.example.applicationoneapp.ui.widget.buildTodayHead
 import com.example.applicationoneapp.ui.widget.todayText
 import com.example.applicationoneapp.ui.widget.pressFeedback
@@ -39,6 +40,8 @@ class HomePage(
     private val toast: (String) -> Unit,
     private val onOpenMap: () -> Unit,
     private val onGetPlugins: () -> Unit,
+    /** 左侧横线菜单已移除，回调保留但不再由本页触发（MainActivity 仍按原签名传参） */
+    @Suppress("unused")
     private val onMenu: () -> Unit,
     private val onOpenItem: (String) -> Unit,
     private val onRequestCamera: () -> Unit = {},
@@ -72,23 +75,13 @@ class HomePage(
         val ctx = context
         val root = bodyContent
 
-        // ---- 分段标题：三横线菜单 + 三个分栏
+        // ---- 分段标题：三个分栏（左侧横线菜单已去掉，首项与内容左边缘对齐）
         val seg = LinearLayout(ctx).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, ctx.sdpI(16f), 0, 0)
         }
         root.addView(seg, LinearLayout.LayoutParams(MP, WC))
-
-        val menu = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, ctx.sdpI(8f), ctx.sdpI(24f), ctx.sdpI(8f))
-            addView(View(ctx).apply { setBackgroundColor(Pal.ink(ctx)) }, LinearLayout.LayoutParams(Ui.dp(ctx, 19f), Ui.dp(ctx, 2f)))
-            addView(View(ctx).apply { setBackgroundColor(Pal.ink(ctx)) }, LinearLayout.LayoutParams(Ui.dp(ctx, 13f), Ui.dp(ctx, 2f)).apply { topMargin = Ui.dp(ctx, 4f) })
-            setOnClickListener { onMenu() }
-            pressFeedback(0.92f)
-        }
-        seg.addView(menu, LinearLayout.LayoutParams(WC, WC))
 
         listOf("工具启动", "NFC前往", "扫码前往").forEachIndexed { index, label ->
             val tv = TextView(ctx).apply {
@@ -380,46 +373,14 @@ class HomePage(
             .show()
     }
 
-    /** 卡片标题：功能 id 走 HomeGroups，插件 id 走 Plugins */
-    private fun itemTitle(id: String): String =
-        Plugins.CATALOG[id]?.name ?: HomeGroups.title(id)
+    /** 卡片标题：功能 id 走 HomeGroups，插件 id 走 Plugins（映射在 ToolVisuals 里统一维护） */
+    private fun itemTitle(id: String): String = ToolVisuals.title(id)
 
-    private fun iconOf(id: String): Int = when (id) {
-        HomeGroups.ITEM_VPN -> R.drawable.ic_tool_shield
-        HomeGroups.ITEM_MATERIALS -> R.drawable.ic_service_material
-        HomeGroups.ITEM_PACKAGE -> R.drawable.ic_tool_package
-        HomeGroups.ITEM_MAP -> R.drawable.ic_tool_map
-        HomeGroups.ITEM_GEO -> R.drawable.ic_tool_geo
-        HomeGroups.ITEM_GRADES -> R.drawable.ic_service_grades
-        HomeGroups.ITEM_CALENDAR -> R.drawable.ic_service_calendar
-        HomeGroups.ITEM_ROOMS -> R.drawable.ic_service_room
-        HomeGroups.ITEM_BROWSER -> R.drawable.ic_course
-        Plugins.ID_LOCK -> R.drawable.ic_tool_lock
-        Plugins.ID_MAP -> R.drawable.ic_tool_map
-        Plugins.ID_PICKUP -> R.drawable.ic_tool_package
-        Plugins.ID_TIMETABLE -> R.drawable.ic_course
-        Plugins.ID_DEVTEST -> R.drawable.ic_course
-        else -> R.drawable.ic_tool_map
-    }
+    /** 图标与配色：与首页总览页共用同一份映射 */
+    private fun iconOf(id: String): Int = ToolVisuals.iconRes(context, id)
 
     /** 图标配色（背景色资源, 前景色资源） */
-    private fun tintOf(id: String): Pair<Int, Int> = when (id) {
-        HomeGroups.ITEM_VPN -> R.color.tint_clay_bg to R.color.tint_clay_fg
-        HomeGroups.ITEM_MATERIALS -> R.color.tint_purple_bg to R.color.tint_purple_fg
-        HomeGroups.ITEM_PACKAGE -> R.color.tint_sand_bg to R.color.tint_sand_fg
-        HomeGroups.ITEM_MAP -> R.color.tint_blue_bg to R.color.tint_blue_fg
-        HomeGroups.ITEM_GEO -> R.color.tint_sage_bg to R.color.tint_sage_fg
-        HomeGroups.ITEM_GRADES -> R.color.tint_blue_bg to R.color.tint_blue_fg
-        HomeGroups.ITEM_CALENDAR -> R.color.tint_sage_bg to R.color.tint_sage_fg
-        HomeGroups.ITEM_ROOMS -> R.color.tint_sand_bg to R.color.tint_sand_fg
-        HomeGroups.ITEM_BROWSER -> R.color.tint_blue_bg to R.color.tint_blue_fg
-        Plugins.ID_LOCK -> R.color.tint_purple_bg to R.color.tint_purple_fg
-        Plugins.ID_MAP -> R.color.tint_blue_bg to R.color.tint_blue_fg
-        Plugins.ID_PICKUP -> R.color.tint_sand_bg to R.color.tint_sand_fg
-        Plugins.ID_TIMETABLE -> R.color.tint_clay_bg to R.color.tint_clay_fg
-        Plugins.ID_DEVTEST -> R.color.tint_sage_bg to R.color.tint_sage_fg
-        else -> R.color.tint_blue_bg to R.color.tint_blue_fg
-    }
+    private fun tintOf(id: String): Pair<Int, Int> = ToolVisuals.tint(context, id)
 
     /** 编辑常用：多选对话框，勾选要显示在常用里的功能 */
     private fun editFavorites() {
@@ -439,7 +400,7 @@ class HomePage(
                 val picked = catalog.filterIndexed { i, _ -> checked[i] }
                 // 自洽修复：勾选了插件却不在已安装列表（历史脏数据 / SP 被清）时，
                 // 自动补装，否则会出现「常用里有插件卡、插件组整个消失」的分裂状态。
-                picked.filter { it in Plugins.CATALOG && !Plugins.isInstalled(ctx, it) }
+                picked.filter { it in Plugins.catalog(ctx) && !Plugins.isInstalled(ctx, it) }
                     .forEach { Plugins.install(ctx, it) }
                 HomeGroups.saveFavorites(ctx, picked)
                 renderGroups()

@@ -14,23 +14,20 @@ import androidx.appcompat.app.AppCompatActivity
 import com.example.applicationoneapp.auth.AuthStore
 import com.example.applicationoneapp.common.StartPrefs
 import com.example.applicationoneapp.data.CirclesApi
-import com.example.applicationoneapp.data.HomeGroups
-import com.example.applicationoneapp.data.Plugins
 import com.example.applicationoneapp.ui.BrowserActivity
 import com.example.applicationoneapp.ui.CalendarActivity
 import com.example.applicationoneapp.ui.CampusMapActivity
 import com.example.applicationoneapp.ui.ComposePostActivity
 import com.example.applicationoneapp.ui.EmptyRoomActivity
-import com.example.applicationoneapp.ui.DevTestActivity
 import com.example.applicationoneapp.ui.GradesActivity
+import com.example.applicationoneapp.ui.ItemRouter
 import com.example.applicationoneapp.ui.LoginActivity
 import com.example.applicationoneapp.ui.MaterialsActivity
 import com.example.applicationoneapp.ui.PluginsActivity
-import com.example.applicationoneapp.ui.PickupCodeActivity
 import com.example.applicationoneapp.ui.PostDetailActivity
-import com.example.applicationoneapp.ui.SmartLockActivity
 import com.example.applicationoneapp.common.ThemePrefs
 import com.example.applicationoneapp.ui.page.CirclesPage
+import com.example.applicationoneapp.ui.page.HomeOverviewPage
 import com.example.applicationoneapp.ui.page.HomePage
 import com.example.applicationoneapp.ui.page.MePage
 import com.example.applicationoneapp.ui.page.TimetablePage
@@ -57,6 +54,10 @@ class MainActivity : AppCompatActivity() {
     private val sheetController by lazy { SheetController(this) }
 
     private lateinit var homePage: HomePage
+
+    /** 首页总览层：盖在首页之上，底部导航条仍由 TabBar 独立负责，保持原样不动 */
+    private lateinit var overviewPage: HomeOverviewPage
+    private var overviewShown = false
 
     private val requestCamera = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -104,6 +105,8 @@ class MainActivity : AppCompatActivity() {
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
                 when {
+                    // 总览层在最上面：先收起它，不退出、不切 Tab
+                    overviewShown -> hideOverview()
                     sheetController.isShowing() -> sheetController.dismiss()
                     current != 0 -> go(0)
                     else -> {
@@ -126,7 +129,10 @@ class MainActivity : AppCompatActivity() {
 
         // 悬浮玻璃导航：距底 14dp、左右各 14dp，高 56dp
         tabBar = TabBar(this)
-        tabBar.onSelect = { index -> go(index) }
+        // 「首页」Tab 二次点击 = 显示 / 收起首页总览层（不跳页，底部导航条保持原样）。
+        tabBar.onSelect = { index ->
+            if (index == 0 && current == 0) toggleOverview() else go(index)
+        }
         rootView.addView(tabBar, FrameLayout.LayoutParams(MP, sdpI(56f)).apply {
             gravity = Gravity.BOTTOM
             leftMargin = sdpI(14f)
@@ -168,6 +174,15 @@ class MainActivity : AppCompatActivity() {
         )
         pages = listOf(homePage, timetablePage, circlesPage, mePage)
 
+        // 首页总览：叠在四个 Tab 之上的一层（不新开 Activity，底部导航条原地不动）。
+        // 默认隐藏，在「首页」Tab 上再点一次「首页」时滑出。
+        overviewPage = HomeOverviewPage(
+            this,
+            onOpenItem = { id -> openItem(id) },
+            onOpenMore = { openPage(PluginsActivity::class.java) },
+        )
+        overviewPage.visibility = View.GONE
+
         // 导航条浮在内容上（56 + 底边距 14 + 呼吸 12），页面底部让出这段高度
         pages.forEach { it.setFloatingBarInset(sdpI(82f)) }
 
@@ -184,6 +199,11 @@ class MainActivity : AppCompatActivity() {
         pages[0].visibility = View.VISIBLE
         pages[0].sheet.translationX = 0f
         pages[0].footer.translationX = 0f
+
+        // 总览层最后加：压在所有 Tab 之上、TabBar 之下（TabBar 是 root 的子 View，后加的更靠上）
+        pagesBox.addView(overviewPage, FrameLayout.LayoutParams(MP, MP))
+        overviewPage.z = 5f
+
         setContentView(rootView)
         setupSystemBars(rootView)
         tabBar.select(0)
@@ -213,6 +233,8 @@ class MainActivity : AppCompatActivity() {
             // 从插件库「获取/移除」后回来，首页插件区同步刷新
             homePage.refreshGroups()
         }
+        // 总览层还开着（如从「更多」进插件库又返回）：重读作业 / 课表 / 常用
+        if (::overviewPage.isInitialized && overviewShown) overviewPage.onShow()
     }
 
     override fun onPause() {
@@ -278,25 +300,44 @@ class MainActivity : AppCompatActivity() {
         overridePendingTransition(R.anim.route_in, R.anim.route_out)
     }
 
-    /** 首页「组」里某个功能被点击，按 id 路由到对应页面或占位提示 */
-    private fun openItem(id: String) {
-        when (id) {
-            HomeGroups.ITEM_MAP -> openPage(CampusMapActivity::class.java)
-            HomeGroups.ITEM_MATERIALS -> openPage(MaterialsActivity::class.java)
-            HomeGroups.ITEM_GRADES -> openPage(GradesActivity::class.java)
-            HomeGroups.ITEM_CALENDAR -> openPage(CalendarActivity::class.java)
-            HomeGroups.ITEM_ROOMS -> openPage(EmptyRoomActivity::class.java)
-            HomeGroups.ITEM_BROWSER -> openPage(BrowserActivity::class.java)
-            HomeGroups.ITEM_VPN -> openPage(BrowserActivity::class.java, "https://vpn.czjtu.edu.cn")
-            HomeGroups.ITEM_PACKAGE -> toast.show("取件码 · 即将开放")
-            HomeGroups.ITEM_GEO -> toast.show("虚拟位置 · 即将开放")
-            Plugins.ID_LOCK -> openPage(SmartLockActivity::class.java)
-            Plugins.ID_MAP -> openPage(CampusMapActivity::class.java)
-            Plugins.ID_PICKUP -> openPage(PickupCodeActivity::class.java)
-            Plugins.ID_TIMETABLE -> openPage(BrowserActivity::class.java)
-            Plugins.ID_DEVTEST -> openPage(DevTestActivity::class.java)
-            else -> toast.show("功能即将开放")
+    /**
+     * 首页 Tab 再点一次：显示 / 收起首页总览层。
+     *
+     * 这一层在 pagesBox 里、TabBar 之外——导航条不受影响，依旧是原来那条悬浮玻璃药丸。
+     */
+    private fun toggleOverview() {
+        if (overviewShown) hideOverview() else showOverview()
+    }
+
+    private fun showOverview() {
+        overviewShown = true
+        overviewPage.onShow()
+        overviewPage.animate().cancel()
+        overviewPage.visibility = View.VISIBLE
+        overviewPage.alpha = 0f
+        overviewPage.translationY = sdpI(20f).toFloat()
+        overviewPage.animate().alpha(1f).translationY(0f).setDuration(300)
+            .setInterpolator(android.view.animation.PathInterpolator(0.22f, 0.9f, 0.28f, 1f))
+            .start()
+    }
+
+    private fun hideOverview(animated: Boolean = true) {
+        if (!overviewShown) return
+        overviewShown = false
+        overviewPage.onHide()
+        overviewPage.animate().cancel()
+        if (animated) {
+            overviewPage.animate().alpha(0f).translationY(sdpI(14f).toFloat()).setDuration(180)
+                .withEndAction { if (!overviewShown) overviewPage.visibility = View.GONE }
+                .start()
+        } else {
+            overviewPage.visibility = View.GONE
         }
+    }
+
+    /** 首页「组」里某个功能被点击：路由统一在 [ItemRouter]，与首页总览页共用同一份 */
+    private fun openItem(id: String) {
+        ItemRouter.open(this, id) { msg -> toast.show(msg) }
     }
 
     /** 打开底部弹层；每次新建 Sheets，往弹层容器里追加内容 */
@@ -320,6 +361,8 @@ class MainActivity : AppCompatActivity() {
     /** 切换 Tab：标题区固定不动，只有下方纸面按方向平移 */
     private fun go(target: Int) {
         if (target !in pages.indices) return
+        // 切 Tab 时先收掉总览层，否则它会盖住目标页
+        if (overviewShown) hideOverview(animated = false)
         tabBar.select(target)
         if (target == current) return
         if (animating) {

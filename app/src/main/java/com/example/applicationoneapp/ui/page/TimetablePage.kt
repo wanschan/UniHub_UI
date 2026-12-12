@@ -50,17 +50,9 @@ class TimetablePage(
     private var statusOnTop = false
 
     companion object {
-        /** 华文中宋，assets/fonts/stzhongs.ttf；只创建一次避免重复加载 12MB 字体 */
-        private var zhongSong: Typeface? = null
-
-        fun loadZhongSong(ctx: Context): Typeface? {
-            if (zhongSong == null) {
-                zhongSong = runCatching {
-                    Typeface.createFromAsset(ctx.assets, "fonts/stzhongs.ttf")
-                }.getOrNull()
-            }
-            return zhongSong
-        }
+        /** 华文中宋统一走 [com.example.applicationoneapp.common.Fonts]，全进程只加载一份 */
+        fun loadZhongSong(ctx: Context): Typeface? =
+            com.example.applicationoneapp.common.Fonts.zhongsong(ctx)
     }
 
     private val cellH: Int get() = context.sdpI(64f)
@@ -352,25 +344,11 @@ class TimetablePage(
         return card
     }
 
-    /** 节次 → 开始分钟（当日 00:00 起），与表头作息一致 */
-    private fun periodStartMin(period: Int): Int = when (period) {
-        1 -> 8 * 60
-        2 -> 9 * 60
-        3 -> 10 * 60 + 10
-        4 -> 11 * 60 + 10
-        5 -> 14 * 60
-        6 -> 15 * 60
-        7 -> 16 * 60 + 10
-        8 -> 17 * 60 + 10
-        9 -> 19 * 60
-        10 -> 20 * 60
-        11 -> 21 * 60
-        12 -> 22 * 60
-        else -> 8 * 60
-    }
+    /** 节次 → 开始分钟（当日 00:00 起），与表头作息一致（时间表在 TimetableStore 里统一维护） */
+    private fun periodStartMin(period: Int): Int = TimetableStore.periodStartMin(period)
 
     /** 节次 → 结束分钟（含课间 10 分钟换乘，按第 [period] 节下课时间） */
-    private fun periodEndMin(period: Int): Int = periodStartMin(period) + 50
+    private fun periodEndMin(period: Int): Int = TimetableStore.periodEndMin(period)
 
     /** 按起始节次给出「上午 / 下午 / 晚上」标签 */
     private fun periodTag(period: Int): String = when {

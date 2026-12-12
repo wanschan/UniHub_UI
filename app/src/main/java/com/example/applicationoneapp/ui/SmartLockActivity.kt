@@ -128,9 +128,16 @@ class SmartLockActivity : BasePageActivity() {
     private var connectedDevice: BluetoothDevice? = null
     private var scanning = false
 
+    /** 一键开门：目标常用设备 MAC；非空表示「扫描 → 连接 → 开门」流程进行中 */
+    private var pendingUnlockMac: String? = null
+    private var unlockScanTimeout: Runnable? = null
+
     private var retryCount = 0
     private var pendingConnectDevice: BluetoothDevice? = null
     private var connectTimeoutRunnable: Runnable? = null
+
+    /** 连上并发现服务后自动发开门帧（一键开门流程的最后一环） */
+    private var unlockAfterConnect = false
 
     // UI
     private lateinit var statusTitle: TextView
@@ -194,10 +201,14 @@ class SmartLockActivity : BasePageActivity() {
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { grants ->
         if (grants.values.any { it }) {
-            logUi("权限已授予，开始扫描")
-            startScan()
+            // 一键开门可能是在请求权限前发起的，授权后接着走完整流程
+            pendingUnlockMac?.let { beginUnlockFlow(it) } ?: run {
+                logUi("权限已授予，开始扫描")
+                startScan()
+            }
         } else {
             logUi("权限被拒绝，无法扫描 BLE")
+            pendingUnlockMac = null
         }
     }
 
@@ -243,7 +254,10 @@ class SmartLockActivity : BasePageActivity() {
 
     override fun onDestroy() {
         stopScan()
+        cancelUnlockScanTimeout()
         cancelConnectTimeout()
+        unlockAfterConnect = false
+        pendingUnlockMac = null
         closeGatt()
         super.onDestroy()
     }
@@ -419,6 +433,10 @@ class SmartLockActivity : BasePageActivity() {
     }
 
     private fun onScanTap() {
+        // 手动操作扫描视为放弃一键开门，清掉自动流程标记
+        pendingUnlockMac = null
+        unlockAfterConnect = false
+        cancelUnlockScanTimeout()
         if (!hasPermissions()) {
             requestPermissions()
             return
@@ -429,6 +447,53 @@ class SmartLockActivity : BasePageActivity() {
             return
         }
         if (scanning) stopScan() else startScan()
+    }
+
+    /**
+     * 常用设备一键开门：扫描 → 连上目标 MAC → 发开门帧。
+     * 不需要目标已在本次扫描缓存里；扫到后自动停扫、连接，服务就绪后自动发帧。
+     */
+    @SuppressLint("MissingPermission")
+    private fun beginUnlockFlow(mac: String, name: String = favDevices[mac]?.name ?: "常用设备") {
+        if (!hasPermissions()) {
+            pendingUnlockMac = mac
+            requestPermissions()
+            return
+        }
+        if (adapter?.isEnabled != true) {
+            logUi("蓝牙未开启，请打开系统蓝牙后重试")
+            setStatus("蓝牙未开启", "")
+            pendingUnlockMac = null
+            return
+        }
+        pendingUnlockMac = mac
+        unlockAfterConnect = false
+        cancelConnectTimeout()
+        closeGatt()
+        setStatus("扫描中", "正在寻找「$name」…")
+        logUi("一键开门「$name」：开始扫描")
+        if (!scanning) startScan()
+        scheduleUnlockScanTimeout(mac, name)
+    }
+
+    /** 一键开门扫描超时：15 秒没扫到目标就停掉，避免一直扫 */
+    private fun scheduleUnlockScanTimeout(mac: String, name: String) {
+        unlockScanTimeout?.let { handler.removeCallbacks(it) }
+        val task = Runnable {
+            if (pendingUnlockMac == mac && connectedDevice?.address != mac) {
+                logUi("一键开门「$name」：15 秒未扫到，已停止扫描")
+                setStatus("未找到设备", "确认门锁在附近并已激活")
+                pendingUnlockMac = null
+                stopScan()
+            }
+        }
+        unlockScanTimeout = task
+        handler.postDelayed(task, 15_000)
+    }
+
+    private fun cancelUnlockScanTimeout() {
+        unlockScanTimeout?.let { handler.removeCallbacks(it) }
+        unlockScanTimeout = null
     }
 
     private fun hasPermissions(): Boolean {
@@ -500,6 +565,17 @@ class SmartLockActivity : BasePageActivity() {
                 val s = u.toString()
                 if (!entry.uuids.contains(s)) entry.uuids.add(s)
             }
+            // 一键开门：扫到目标常用设备就自动停扫、连接
+            if (addr == pendingUnlockMac && connectedDevice?.address != addr) {
+                handler.post {
+                    cancelUnlockScanTimeout()
+                    stopScan()
+                    val favName = favDevices[addr]?.name ?: "(常用设备)"
+                    logUi("一键开门：扫到「$favName」，开始连接")
+                    unlockAfterConnect = true
+                    connectWithRetry(result.device)
+                }
+            }
             ensureTicker()
         }
 
@@ -549,6 +625,7 @@ class SmartLockActivity : BasePageActivity() {
     private fun deviceRow(entry: AdvEntry): View {
         val star = if (entry.isLockHint) "⭐ " else ""
         val name = entry.name?.takeIf { it.isNotBlank() } ?: "(未知设备)"
+        val isFav = favDevices.containsKey(entry.device.address)
         return LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -572,19 +649,29 @@ class SmartLockActivity : BasePageActivity() {
                 })
             }, LinearLayout.LayoutParams(0, WC, 1f))
             addView(TextView(this@SmartLockActivity).apply {
-                text = "连接"
+                text = if (isFav) "开门" else "连接"
                 textSize = 12f
                 gravity = Gravity.CENTER
-                setTextColor(Pal.ink(this@SmartLockActivity))
-                background = Ui.rounded(
-                    this@SmartLockActivity, android.graphics.Color.TRANSPARENT, 11f, 1.4f,
-                    Pal.ink(this@SmartLockActivity), withStroke = true,
-                )
+                if (isFav) {
+                    setTextColor(0xFFFFFFFF.toInt())
+                    background = Ui.rounded(this@SmartLockActivity, 0xFFE8663A.toInt(), 11f)
+                } else {
+                    setTextColor(Pal.ink(this@SmartLockActivity))
+                    background = Ui.rounded(
+                        this@SmartLockActivity, android.graphics.Color.TRANSPARENT, 11f, 1.4f,
+                        Pal.ink(this@SmartLockActivity), withStroke = true,
+                    )
+                }
                 setPadding(sdpI(14f), sdpI(7f), sdpI(14f), sdpI(7f))
                 isClickable = true
                 setOnClickListener {
-                    stopScan()
-                    connectWithRetry(entry.device)
+                    if (isFav) {
+                        beginUnlockFlow(entry.device.address, favDevices[entry.device.address]?.name ?: name)
+                    } else {
+                        pendingUnlockMac = null
+                        stopScan()
+                        connectWithRetry(entry.device)
+                    }
                 }
                 pressFeedback(0.96f)
             })
@@ -653,27 +740,14 @@ class SmartLockActivity : BasePageActivity() {
                     })
                 }, LinearLayout.LayoutParams(0, WC, 1f))
                 addView(TextView(this@SmartLockActivity).apply {
-                    text = "连接"
+                    text = "开门"
                     textSize = 12f
                     gravity = Gravity.CENTER
-                    setTextColor(Pal.ink(this@SmartLockActivity))
-                    background = Ui.rounded(
-                        this@SmartLockActivity, android.graphics.Color.TRANSPARENT, 11f, 1.4f,
-                        Pal.ink(this@SmartLockActivity), withStroke = true,
-                    )
+                    setTextColor(0xFFFFFFFF.toInt())
+                    background = Ui.rounded(this@SmartLockActivity, 0xFFE8663A.toInt(), 11f)
                     setPadding(sdpI(14f), sdpI(7f), sdpI(14f), sdpI(7f))
                     isClickable = true
-                    setOnClickListener {
-                        // 用 MAC 找扫描缓存里的设备；没有就先扫
-                        val adv = advMap[mac]
-                        if (adv == null) {
-                            logUi("常用设备「$name」不在本次扫描结果里，点「开始扫描」后重试")
-                            if (!scanning) startScan()
-                        } else {
-                            stopScan()
-                            connectWithRetry(adv.device)
-                        }
-                    }
+                    setOnClickListener { beginUnlockFlow(mac, name) }
                     pressFeedback(0.96f)
                 })
                 setOnLongClickListener {
@@ -724,6 +798,8 @@ class SmartLockActivity : BasePageActivity() {
             logUi("连续 3 次连不上，锁可能在休眠")
             setStatus("连接失败", "稍后再试，或先让锁被激活")
             cancelConnectTimeout()
+            unlockAfterConnect = false
+            pendingUnlockMac = null
             return
         }
         retryCount++
@@ -839,6 +915,16 @@ class SmartLockActivity : BasePageActivity() {
                 setStatus("已连接 · 测试台就绪", "目标特征已选第一个可写项，可发帧")
             }
             logUi("可写特征 ${writableChars.size} 个，默认写第一个；用「切换特征」换目标")
+
+            // 一键开门：扫描 → 连接已完成，这里发最后一环的开门帧
+            if (unlockAfterConnect) {
+                unlockAfterConnect = false
+                pendingUnlockMac = null
+                cancelUnlockScanTimeout()
+                logUi("一键开门：已连接，自动发送开门帧")
+                writeFrame(FRAME_UNLOCK, "一键开门")
+                handler.post { setStatus("已开门", "开门帧已发出") }
+            }
         }
 
         override fun onCharacteristicChanged(

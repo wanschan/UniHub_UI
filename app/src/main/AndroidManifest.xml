@@ -85,6 +85,13 @@
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"
             android:theme="@style/Theme.UniHub" />
 
+        <!-- 远程网页插件宿主：加载从插件仓库下载到 filesDir 的 HTML -->
+        <activity
+            android:name=".ui.WebPluginActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"
+            android:theme="@style/Theme.UniHub" />
+
         <!-- 内置浏览器：登录教务系统后导入课表 -->
         <activity
             android:name=".ui.BrowserActivity"
@@ -96,6 +103,13 @@
         <!-- 多多取件码：打开即直达拼多多取件码页 -->
         <activity
             android:name=".ui.PickupCodeActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"
+            android:theme="@style/Theme.UniHub" />
+
+        <!-- 淘宝取件码：打开即直达淘宝 / 菜鸟取件码页 -->
+        <activity
+            android:name=".ui.TaobaoPickupCodeActivity"
             android:exported="false"
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"
             android:theme="@style/Theme.UniHub" />

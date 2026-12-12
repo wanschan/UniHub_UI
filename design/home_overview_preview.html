@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-page-node-id="AtQ8OVeIzpM6psJKDVfmZG">
+<head data-page-node-id="B9zUeWQ18380OprdLcuiFO">
+<meta charset="utf-8" data-page-node-id="zMqRcJWDFyrGOt2ncIJEAy">
+<title>首页总览 · 布局预览（导航条保留 / 标题居中）</title>
+<style>
+  :root{
+    --bg:#F7F8FA; --ink:#111214; --ink2:#40444A; --ink3:#8A8F97; --ink4:#A8ADB5;
+    --card2:#E6E8EC;
+    --purple-bg:#ECE1F6; --purple-fg:#463264;
+    --blue-bg:#DFE7F5; --blue-fg:#26374F;
+    --sand-bg:#FDF0CD; --sand-fg:#6A530D;
+    --clay-bg:#FBE2DA; --clay-fg:#7A3823;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{
+    background:#E9EBEF; font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;
+    display:flex; justify-content:center; padding:28px 16px; color:var(--ink);
+  }
+  .phone{
+    width:392px; height:812px; background:var(--bg); border-radius:26px; overflow:hidden;
+    box-shadow:0 18px 50px rgba(17,18,20,.16); position:relative;
+  }
+  /* 内容层：扣掉底部导航条区域后垂直居中 */
+  .stage{
+    position:absolute; inset:0; padding:26px 22px 96px;
+    display:flex; flex-direction:column; justify-content:center;
+  }
+  .headline{
+    font-family:"STZhongsong","华文中宋","SimSun",serif; font-weight:700;
+    font-size:30px; line-height:1.14; letter-spacing:-0.2px; color:var(--ink);
+    text-align:center;
+  }
+  .headline + .headline{margin-top:2px}
+  .sub{
+    margin-top:14px; font-size:13px; color:var(--ink3); text-align:center;
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  .rail{margin-top:24px; display:flex; gap:10px; overflow-x:auto; padding:4px 0}
+  .rail::-webkit-scrollbar{display:none}
+  .course{
+    flex:0 0 198px; background:#fff; border-radius:18px; padding:13px 15px 15px;
+    box-shadow:0 3px 10px rgba(17,18,20,.07);
+  }
+  .tag{
+    display:inline-block; background:var(--purple-bg); color:var(--purple-fg);
+    font-size:10px; font-weight:600; padding:3px 8px; border-radius:8px; line-height:1.2;
+  }
+  .cname{margin-top:11px; font-size:15px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .cmeta{margin-top:6px; font-family:Consolas,monospace; font-size:11px; color:var(--ink3); white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .section{margin-top:30px; font-size:14px; font-weight:600; color:var(--ink2)}
+  .grid{margin-top:14px; display:grid; grid-template-columns:repeat(4,1fr); row-gap:18px}
+  .cell{display:flex; flex-direction:column; align-items:center}
+  .icon{width:48px; height:48px; border-radius:13px; display:flex; align-items:center; justify-content:center}
+  .icon svg{width:22px; height:22px}
+  .label{margin-top:9px; font-size:12px; color:var(--ink2); max-width:76px; text-align:center; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+  .more-glyph{width:22px; height:22px; display:grid; grid-template-columns:1fr 1fr; gap:3.5px}
+  .more-glyph i{background:var(--ink2); border-radius:2px; display:block}
+
+  /* 底部悬浮玻璃导航条：位置、高度、四个 Tab 都不动 */
+  .tabbar{
+    position:absolute; left:14px; right:14px; bottom:14px; height:56px;
+    background:rgba(245,247,250,.82); border:1.2px solid rgba(255,255,255,.95);
+    border-radius:22px; display:grid; grid-template-columns:repeat(4,1fr);
+    align-items:center; padding:6px;
+  }
+  .tab{
+    height:44px; display:flex; align-items:center; justify-content:center;
+    font-size:16px; color:#3C3F45; position:relative;
+  }
+  .tab.on{color:#fff; font-weight:700}
+  .tab.on::before{
+    content:""; position:absolute; inset:0 6px; background:#111214; border-radius:16px; z-index:0;
+  }
+  .tab span{position:relative; z-index:1}
+</style>
+</head>
+<body data-page-node-id="MBH0IwO4Hpu6vTobh26KhO">
+  <div class="phone" data-page-node-id="9UWECAn0kCyJd2ggpKO5SP">
+    <div class="stage" data-page-node-id="aTp1FNWWn5GNsSATNscHgw">
+      <div class="headline" data-page-node-id="JpWW4WDB3fhxg8ks2XOeLi">最近的作业</div>
+      <div class="headline" data-page-node-id="qAIZTknWFuCIduCSP0h8ve">还有16小时41分截止</div>
+      <div class="sub" data-page-node-id="xN1UjcH6W6i0J8c2iij6bE">概率论与数理统计A 的作业 · 12-13 14:29</div>
+
+      <div class="rail" data-page-node-id="hRNGD0jf63KYMqQeHY87py">
+        <div class="course" data-page-node-id="gp5E8cQfLVXZlM51VuROI9">
+          <span class="tag" data-page-node-id="ETjvOYZKheLBnClySWNwdp">明日课程</span>
+          <div class="cname" data-page-node-id="8vSHWOV4oY1SFtK6CNZp5D">概率论与数理统计A</div>
+          <div class="cmeta" data-page-node-id="4EVISFNEWMQE9jjjCZKhEp">第 3 节起 · 博北A302</div>
+        </div>
+        <div class="course" data-page-node-id="IsEni2hlCkqkffhrLFBjXU">
+          <span class="tag" data-page-node-id="wpj8joEgq5pQbjVvdlvKxo">明日课程</span>
+          <div class="cname" data-page-node-id="6AdBTPMQQ1SWdAaEuRn8Ud">数字电路与逻辑设计</div>
+          <div class="cmeta" data-page-node-id="XyXJpty8Hawn6McrHezP05">第 5 节起 · 笃北A305</div>
+        </div>
+      </div>
+
+      <div class="section" data-page-node-id="yOE4R0lGzfdDuFebjHEXqv">工具启动</div>
+      <div class="grid" data-page-node-id="lCoL35YNuvJFYbdNaTmcyQ">
+        <div class="cell" data-page-node-id="ga77pq5t4XUREN4kONPxGJ">
+          <div class="icon" style="background:var(--clay-bg)" data-page-node-id="sEKIt6rOipRaFlqbwAvExD">
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--clay-fg)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="scdr2oIWGjtdgcG81LmiSC">
+              <path d="M3 9l9-5 9 5-9 5-9-5z" data-page-node-id="ZROGgPqGGXqfwpBWmLtZA0"/><path d="M3 9v6l9 5 9-5V9" data-page-node-id="cbiOYSrnTOadl8FVRrGW7D"/>
+            </svg>
+          </div>
+          <div class="label" data-page-node-id="oMrnmZvL1Pm5Xa2OpbXmna">课程表 Pro</div>
+        </div>
+        <div class="cell" data-page-node-id="xcD1fLluTEcsaoKzWqAfGC">
+          <div class="icon" style="background:var(--sand-bg)" data-page-node-id="7uTJPOfBxsndQLuzMV4zbj">
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--sand-fg)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="aYFnH6lkjxua2K8SFrurhX">
+              <path d="M4 8l8-4 8 4v8l-8 4-8-4z" data-page-node-id="IYQKQfM6uANvmF8Lo1LYv7"/><path d="M4 8l8 4 8-4M12 12v8" data-page-node-id="nGDda2w2UPTLEeXv1eygXM"/>
+            </svg>
+          </div>
+          <div class="label" data-page-node-id="CUoAsenW5xEOj9vsrVINcG">多多取件码</div>
+        </div>
+        <div class="cell" data-page-node-id="c6vOEP66UloICiudRXlJB3">
+          <div class="icon" style="background:var(--blue-bg)" data-page-node-id="RQuUWHx2FcH3VX1gHnE9Nc">
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--blue-fg)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="NEkYSH8MCc3GLUpuBZEYFg">
+              <rect x="6" y="3" width="12" height="18" rx="2" data-page-node-id="SGJRJmO6fvo4GEAXmes1Iu"/><path d="M9 7h6M9 11h6M9 15h4" data-page-node-id="StI5HXlace14V7KpR76jKS"/>
+            </svg>
+          </div>
+          <div class="label" data-page-node-id="xfwQPKkUSlPBDRkAZhddab">成绩</div>
+        </div>
+        <div class="cell" data-page-node-id="7WSRzkVcVa50nNmIn6zoOy">
+          <div class="icon" style="background:var(--clay-bg)" data-page-node-id="8CsJKaIQdQbTiV4QaT7oEG">
+            <svg viewBox="0 0 24 24" fill="none" stroke="var(--clay-fg)" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" data-page-node-id="rTGWbuPRCwel67rH4BfUfm">
+              <path d="M4 8l8-4 8 4v8l-8 4-8-4z" data-page-node-id="CMsC3u7sxQhBADWmsHCCLT"/><path d="M4 8l8 4 8-4M12 12v8" data-page-node-id="2s0T9zUkJM1KVqNJlnnHAn"/>
+            </svg>
+          </div>
+          <div class="label" data-page-node-id="oHfJW1lW0CdMnCUfphFp1Z">淘宝取件码</div>
+        </div>
+        <div class="cell" data-page-node-id="LR60LtY4OjoS8Mwqr70QpE">
+          <div class="icon" style="background:var(--card2)" data-page-node-id="NhKcLYGvQXHk7ZPZesuoan">
+            <div class="more-glyph" data-page-node-id="wMA7TzfOQl9K6olfpdzTdE"><i data-page-node-id="YEFudPvCEbjBhHQBuzrNnS"></i><i data-page-node-id="U0DBiZI7GpK7R9Hb919GLU"></i><i data-page-node-id="q4W6Je3yxQnh5Fl8i75x2I"></i><i data-page-node-id="HzxrFO9nLnTQQHA0EwRz8A"></i></div>
+          </div>
+          <div class="label" data-page-node-id="depBrPuJeMJ97aLqk6hx3R">更多</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tabbar" data-page-node-id="tuLUpqRnZzol5eXt0lLuOj">
+      <div class="tab on" data-page-node-id="N8eD8RjbhehG0qfHsA2iaM"><span data-page-node-id="a2KgholDVDmngGA0jKGVgk">首页</span></div>
+      <div class="tab" data-page-node-id="JW1HvjT4Wv4Cwdhaeyw845"><span data-page-node-id="ruMiRpTalZy9qCsSIzTUQ9">课表</span></div>
+      <div class="tab" data-page-node-id="BnBA2tC1MrBlOEFFLkXAW1"><span data-page-node-id="66EDgswOAQLCHGp1czvymN">圈子</span></div>
+      <div class="tab" data-page-node-id="9PvHA6qGovsLxn9jQ4VYCy"><span data-page-node-id="3QH60VHAeXjpApVIgNaKSG">我</span></div>
+    </div>
+  </div>
+</body>
+</html>

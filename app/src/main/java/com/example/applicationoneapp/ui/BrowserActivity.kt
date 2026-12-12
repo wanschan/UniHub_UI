@@ -29,6 +29,8 @@ import com.example.applicationoneapp.R
 import com.example.applicationoneapp.common.Pal
 import com.example.applicationoneapp.common.ThemePrefs
 import com.example.applicationoneapp.common.Ui
+import com.example.applicationoneapp.data.GradeParser
+import com.example.applicationoneapp.data.GradeStore
 import com.example.applicationoneapp.data.TimetableParser
 import com.example.applicationoneapp.data.TimetableStore
 import com.example.applicationoneapp.ui.widget.pressFeedback
@@ -52,6 +54,10 @@ class BrowserActivity : AppCompatActivity() {
 
     private var importing = false
     private val dark get() = ThemePrefs.isDark(this)
+
+    /** 成绩模式：抓成绩表而非课表；默认课表模式，老调用方不用改 */
+    private val gradeMode: Boolean
+        get() = intent.getStringExtra(EXTRA_MODE) == MODE_GRADE
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemePrefs.apply(this)
@@ -141,14 +147,18 @@ class BrowserActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(sdpI(12f), 0, 0, 0)
             addView(TextView(this@BrowserActivity).apply {
-                text = "Embedded browser"
+                text = if (gradeMode) "导入成绩" else "Embedded browser"
                 textSize = 19f
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 setTextColor(Pal.ink(this@BrowserActivity))
                 includeFontPadding = false
             })
             addView(TextView(this@BrowserActivity).apply {
-                text = "登录教务系统 → 打开课表页 → 点导入"
+                text = if (gradeMode) {
+                    "登录教务系统 → 打开成绩查询页 → 点导入"
+                } else {
+                    "登录教务系统 → 打开课表页 → 点导入"
+                }
                 textSize = 11f
                 setTextColor(Pal.ink3(this@BrowserActivity))
                 setPadding(0, sdpI(4f), 0, 0)
@@ -220,7 +230,11 @@ class BrowserActivity : AppCompatActivity() {
         }
 
         tip = TextView(this).apply {
-            text = "支持「课程名 / 教师 / 地点 / 周次」分行的课表页"
+            text = if (gradeMode) {
+                "支持正方成绩查询页（学年 / 学期 / 课程 / 学分 / 成绩 / 绩点）"
+            } else {
+                "支持「课程名 / 教师 / 地点 / 周次」分行的课表页"
+            }
             textSize = 11f
             setTextColor(Pal.ink4(this@BrowserActivity))
             gravity = Gravity.CENTER
@@ -229,7 +243,7 @@ class BrowserActivity : AppCompatActivity() {
         box.addView(tip, LinearLayout.LayoutParams(MP, WC))
 
         importBtn = TextView(this).apply {
-            text = "导入当前页课表"
+            text = if (gradeMode) "导入当前页成绩" else "导入当前页课表"
             textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(Pal.onInk(this@BrowserActivity))
@@ -297,7 +311,11 @@ class BrowserActivity : AppCompatActivity() {
                 // 页面里没有表格时把按钮按下去也没用，提前给个提示
                 web.evaluateJavascript("(function(){return document.getElementsByTagName('table').length})()") { count ->
                     val n = count?.trim()?.toIntOrNull() ?: 0
-                    tip.text = if (n == 0) "当前页没有表格，先打开教务系统的课表页" else "识别到 $n 张表，点下方导入"
+                    tip.text = when {
+                        n == 0 && gradeMode -> "当前页没有表格，先打开教务系统的成绩查询页并点查询"
+                        n == 0 -> "当前页没有表格，先打开教务系统的课表页"
+                        else -> "识别到 $n 张表，点下方导入"
+                    }
                 }
             }
 
@@ -348,7 +366,8 @@ class BrowserActivity : AppCompatActivity() {
 
     private fun loadHome() {
         val suffix = if (dark) "?dark=1" else "?dark=0"
-        web.loadUrl("file:///android_asset/browser_home.html$suffix")
+        val page = if (gradeMode) "grade_home.html" else "browser_home.html"
+        web.loadUrl("file:///android_asset/$page$suffix")
     }
 
     private fun loadSample() {
@@ -397,7 +416,8 @@ class BrowserActivity : AppCompatActivity() {
         } else {
             "表格还空着，第 $attempt/$retryLimit 次重试…"
         }
-        web.evaluateJavascript(EXTRACT_JS) { result -> handleExtract(result) }
+        val script = if (gradeMode) GRADE_EXTRACT_JS else EXTRACT_JS
+        web.evaluateJavascript(script) { result -> handleExtract(result) }
     }
 
     /**
@@ -410,6 +430,7 @@ class BrowserActivity : AppCompatActivity() {
      * 各再抓一次，三次都是空才认输。
      */
     private fun handleExtract(result: String?) {
+        if (gradeMode) { handleGradeExtract(result); return }
         val courses = runCatching { TimetableParser.parse(result ?: "") }.getOrElse { emptyList() }
         if (courses.isNotEmpty()) {
             importing = false
@@ -450,6 +471,72 @@ class BrowserActivity : AppCompatActivity() {
         tip.text = failureMessage(report)
         tip.setOnClickListener { showDiagnostics(report) }
         showDiagnostics(report)
+    }
+
+    /** 成绩模式：抓到有效成绩行就落库并回成绩单；否则按「有表但空表」退避重试 */
+    private fun handleGradeExtract(result: String?) {
+        val raw = result ?: ""
+        val report = runCatching { GradeParser.inspect(raw) }.getOrNull()
+        if (report != null && report.items.isNotEmpty()) {
+            importing = false
+            GradeStore.save(this, report.items, web.url.orEmpty())
+            importBtn.text = "已导入 ${report.items.size} 门课"
+            importBtn.alpha = 1f
+            tip.text = "正在打开成绩单…"
+            importBtn.postDelayed({
+                android.widget.Toast.makeText(this, "已导入 ${report.items.size} 门课成绩", android.widget.Toast.LENGTH_SHORT).show()
+                setResult(RESULT_OK)
+                finish()
+            }, 380)
+            return
+        }
+
+        // 正方点查询后也是先出表格骨架、再异步填行；有表但没行时多等几次
+        val limit = MAX_ATTEMPTS
+        val canRetry = report != null && report.tableCount > 0 && attempt < limit && report.rows == 0
+        if (canRetry) {
+            attempt++
+            retryLimit = limit
+            importBtn.postDelayed({ runExtract() }, minOf(700L * attempt, 1500L))
+            return
+        }
+
+        importing = false
+        importBtn.isEnabled = true
+        importBtn.alpha = 1f
+        importBtn.text = "导入当前页成绩"
+        tip.text = when {
+            report == null -> "成绩数据读不懂，点这行看诊断"
+            report.tableCount == 0 -> "当前页没有表格：先登录并查询成绩，再点导入"
+            else -> "没识别到成绩行：确认已点「查询」且课程/成绩列可见，点这行看诊断"
+        }
+        tip.setOnClickListener { showGradeDiagnostics(report) }
+        showGradeDiagnostics(report)
+    }
+
+    private fun showGradeDiagnostics(report: GradeParser.Report?) {
+        val body = report?.detail ?: "没有拿到页面数据"
+        val box = android.widget.ScrollView(this).apply {
+            setPadding(sdpI(18f), sdpI(8f), sdpI(18f), sdpI(8f))
+            addView(TextView(this@BrowserActivity).apply {
+                text = body
+                textSize = 12f
+                setTextColor(Pal.ink2(this@BrowserActivity))
+                typeface = android.graphics.Typeface.MONOSPACE
+                setLineSpacing(0f, 1.35f)
+                setTextIsSelectable(true)
+            })
+        }
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("成绩诊断")
+            .setView(box)
+            .setPositiveButton("复制") { _, _ ->
+                val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("grade-diag", body))
+                android.widget.Toast.makeText(this, "已复制诊断信息", android.widget.Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("关闭", null)
+            .show()
     }
 
     private fun failureMessage(report: TimetableParser.Report?): String = when {
@@ -532,6 +619,97 @@ class BrowserActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_URL = "extra_url"
+
+        /** 导入模式：缺省为课表；传 MODE_GRADE 抓成绩表 */
+        const val EXTRA_MODE = "import_mode"
+        const val MODE_TIMETABLE = "timetable"
+        const val MODE_GRADE = "grade"
+
+        /**
+         * 成绩抓取脚本。正方成绩页每一行是一个 `<tr>`，每格带
+         * `aria-describedby="tabGrid_<字段>"`，字段就是接口名：
+         *   xnmmc / xqmmc / kch / kcmc / kcxzmc / xf / cj / jd / jsxm / cjbz / ksxz / xfjd
+         * 这里只按该属性把每格「字段名 → 值」搬回来，认字段、算绩点全在 Kotlin 侧。
+         *
+         * 取值顺序：title 属性（正方把完整值放在 title）→ 自走文本（innerText 对隐藏列为
+         * 空，不能只靠它）。空测量行、iframe 里的表都递归扫，选「有效行最多」的一张。
+         */
+        private const val GRADE_EXTRACT_JS = """
+(function(){
+  function clean(s){return (s==null?'':String(s)).replace(/\u00a0/g,' ').replace(/\s+/g,' ').trim();}
+  function txt(el){
+    if(!el) return '';
+    var t=clean(el.getAttribute&&el.getAttribute('title'));
+    if(t) return t;
+    t=clean(el.getAttribute&&el.getAttribute('data-value'));
+    if(t) return t;
+    t=clean(el.value);
+    if(t) return t;
+    t=clean(el.innerText);
+    if(t) return t;
+    var buf=[];
+    (function walk(n){
+      if(!n) return;
+      if(n.nodeType===3){buf.push(n.nodeValue);return;}
+      if(n.nodeType!==1) return;
+      var tag=(n.tagName||'').toLowerCase();
+      if(tag==='script'||tag==='style') return;
+      if(tag==='br'||tag==='p'||tag==='div') buf.push(' ');
+      for(var c=n.firstChild;c;c=c.nextSibling) walk(c);
+    })(el);
+    return clean(buf.join(''));
+  }
+  function keyOf(td){
+    var a=td.getAttribute&&td.getAttribute('aria-describedby');
+    if(!a) return '';
+    return clean(a).replace(/^tabGrid_/,'').replace(/^jqgh_/,'');
+  }
+  // 收一层 iframe / frame 内的表（正方成绩表偶尔嵌在框架里）
+  var tables=[].slice.call(document.querySelectorAll('table'));
+  var frames=document.querySelectorAll('iframe,frame');
+  for(var f=0;f<frames.length;f++){
+    try{
+      var d=frames[f].contentDocument||(frames[f].contentWindow&&frames[f].contentWindow.document);
+      if(!d) continue;
+      var it=d.querySelectorAll('table');
+      for(var k=0;k<it.length;k++) tables.push(it[k]);
+    }catch(e){}
+  }
+  var best=null;
+  var list=[];
+  for(var ti=0;ti<tables.length;ti++){
+    var tb=tables[ti];
+    var trs=tb.querySelectorAll('tr');
+    var rows=[];
+    for(var r=0;r<trs.length;r++){
+      var tr=trs[r];
+      var cls=tr.className||'';
+      if(cls.indexOf('jqgfirstrow')>=0) continue; // jqGrid 的 0 高测量行
+      var tds=tr.querySelectorAll('td,th');
+      if(tds.length<3) continue;
+      var o={}, filled=0;
+      for(var c=0;c<tds.length;c++){
+        var td=tds[c];
+        var key=keyOf(td);
+        if(!key) continue;
+        var v=txt(td);
+        if(o[key]!=null) continue; // 重复列保留首个
+        o[key]=v;
+        if(v) filled++;
+      }
+      if(filled>=2) rows.push(o);
+    }
+    var score=rows.length*10+(rows.length?Math.min(rows[0]&&Object.keys(rows[0]).length,20):0);
+    if(rows.length) list.push({index:ti,rows:rows,score:score});
+  }
+  list.sort(function(a,b){return b.score-a.score;});
+  best=list[0]||null;
+  var diag={tables:String(tables.length),picked:String(best?best.index:-1),candidates:String(list.length),url:location.href};
+  if(best) diag.sampleKeys=Object.keys(best.rows[0]||{}).slice(0,16).join(',');
+  if(!best) return JSON.stringify({rows:[],diag:diag,error:'no-table-with-rows'});
+  return JSON.stringify({rows:best.rows,diag:diag});
+})()
+"""
 
         /**
          * 抓不到内容时最多再抓几次。

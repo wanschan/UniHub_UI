@@ -2,7 +2,6 @@ package com.example.applicationoneapp.ui
 
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
@@ -24,25 +23,31 @@ import com.example.applicationoneapp.R
 import com.example.applicationoneapp.common.Pal
 import com.example.applicationoneapp.common.ThemePrefs
 import com.example.applicationoneapp.common.Ui
+import com.example.applicationoneapp.data.PluginRepo
+import com.example.applicationoneapp.data.Plugins
+import org.json.JSONObject
 
 /**
- * 插件库：把 `design/plugins.html` 原样装进 App。
+ * 插件库：优先加载 GitHub Pages 上的在线插件库（plugin_repo/index.html），
+ * 断网时回退到 assets 里的本地副本。
  *
- * 设计稿在本机是 `file:///C:/Users/.../design/plugins.html`，Android 读不到 Windows 盘符，
- * 所以构建时复制成 assets 里的同内容副本：
+ * 在线版把插件内容放在网页上：manifest.json 声明插件与 version，
+ * 点「获取」由 JS Bridge [Bridge.getRemote] 把 HTML 下载到 filesDir，
+ * 首页出现入口，点击后由 MainActivity 转 [WebPluginActivity] 打开。
+ * 改插件只改网页，客户端不用重装。
  *
- *   design/plugins.html  →  app/src/main/assets/plugins.html
- *
- * 页面内所有资源都是内联的（无外链 CDN），完全离线可跑。
- *
- * 这里不另起原生标题栏：页面自己有一条 sticky 顶栏（品牌 + 搜索 + 主题），
- * 叠两层 bar 会很难看。改成 `?app=1`，由页面在顶栏左侧注入返回键，
- * 点击时回调本 Activity 的 [Bridge.close]。
+ * Bridge 兼容旧版 assets/plugins.html（install/uninstall/installed/close），
+ * 同时给在线版增加 getRemote / openRemote / localVersion / toast。
  */
 class PluginsActivity : AppCompatActivity() {
 
+    companion object {
+        const val EXTRA_URL = "url"
+    }
+
     private lateinit var web: WebView
     private lateinit var errorText: TextView
+    private var usingFallback = false
 
     private val dark get() = ThemePrefs.isDark(this)
 
@@ -52,8 +57,6 @@ class PluginsActivity : AppCompatActivity() {
         buildUi()
         registerBack()
     }
-
-    // ------------------------------------------------------------ 界面
 
     private fun buildUi() {
         val root = FrameLayout(this).apply { setBackgroundColor(Pal.bg(this@PluginsActivity)) }
@@ -76,9 +79,19 @@ class PluginsActivity : AppCompatActivity() {
         setContentView(root)
         applyInsets(root)
 
-        // app=1 注入页面内返回键；dark 跟随 App 当前主题
-        val url = "file:///android_asset/plugins.html?app=1&dark=" + if (dark) "1" else "0"
+        val custom = intent.getStringExtra(EXTRA_URL)
+        val url = if (!custom.isNullOrBlank()) {
+            custom
+        } else {
+            PluginRepo.BASE + "index.html?app=1&dark=" + if (dark) "1" else "0"
+        }
         web.loadUrl(url)
+    }
+
+    private fun loadLocalFallback() {
+        if (usingFallback) return
+        usingFallback = true
+        web.loadUrl("file:///android_asset/plugins.html?app=1&dark=" + if (dark) "1" else "0")
     }
 
     // ------------------------------------------------------------ WebView
@@ -88,29 +101,29 @@ class PluginsActivity : AppCompatActivity() {
         web.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            // assets 页面里要用 localStorage 记住「已安装」列表
             allowFileAccess = true
             allowContentAccess = false
             setSupportZoom(false)
             builtInZoomControls = false
             displayZoomControls = false
             cacheMode = WebSettings.LOAD_DEFAULT
-            // 页面自带亮/暗两套 CSS 变量，走 ?dark= 控制，
-            // 再让平台反一次色会变成「反两次」，深色下反而发白
-            @Suppress("DEPRECATION")
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-                forceDark = WebSettings.FORCE_DARK_OFF
-            }
         }
-
-        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        val debuggable = (applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE) != 0
         if (debuggable) WebView.setWebContentsDebuggingEnabled(true)
 
         web.addJavascriptInterface(Bridge(), "UniHubPlugins")
 
         web.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                routeOut(request.url.toString())
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val s = request.url.toString()
+                return when (Uri.parse(s).scheme?.lowercase()) {
+                    "file", "about", "data", "javascript" -> false
+                    else -> {
+                        runCatching { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(s))) }
+                        true
+                    }
+                }
+            }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 errorText.visibility = View.GONE
@@ -119,28 +132,13 @@ class PluginsActivity : AppCompatActivity() {
             override fun onReceivedError(
                 view: WebView?, request: WebResourceRequest?, error: WebResourceError?
             ) {
-                if (request?.isForMainFrame == true) {
-                    showError("页面打不开：${error?.description ?: "资源缺失"}")
-                }
+                if (request?.isForMainFrame == true && !usingFallback) loadLocalFallback()
             }
 
             override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
-                showError("渲染进程已退出，返回重进即可")
+                showError("页面渲染进程已退出，返回重试即可")
                 return true
             }
-        }
-    }
-
-    /** assets 内的链接留在 WebView，站外链接交给系统浏览器 */
-    private fun routeOut(url: String): Boolean {
-        val uri = Uri.parse(url)
-        return when (uri.scheme?.lowercase()) {
-            "file", "about", "data", "javascript" -> false
-            "http", "https" -> {
-                runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)) }
-                true
-            }
-            else -> true
         }
     }
 
@@ -150,52 +148,101 @@ class PluginsActivity : AppCompatActivity() {
         errorText.visibility = View.VISIBLE
     }
 
+    private fun registerBack() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (::web.isInitialized && web.canGoBack() && usingFallback) web.goBack() else finish()
+            }
+        })
+    }
+
+    // ------------------------------------------------------------ JS Bridge
+
     inner class Bridge {
+
         @JavascriptInterface
         fun close() {
             runOnUiThread { finish() }
         }
 
-        /** 插件库点「获取」：写进 Plugins 持久化集合，首页据此多出入口卡片 */
+        @JavascriptInterface
+        fun toast(msg: String) {
+            runOnUiThread {
+                android.widget.Toast.makeText(this@PluginsActivity, msg, android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        /** 旧版 assets/plugins.html：内置插件只写 id */
         @JavascriptInterface
         fun install(id: String) {
-            com.example.applicationoneapp.data.Plugins.install(this@PluginsActivity, id)
+            Plugins.install(this@PluginsActivity, id)
         }
 
-        /** 插件库点「已安装·移除」：从集合里拿掉，首页同步消失 */
         @JavascriptInterface
         fun uninstall(id: String) {
-            com.example.applicationoneapp.data.Plugins.uninstall(this@PluginsActivity, id)
+            Plugins.uninstall(this@PluginsActivity, id)
         }
 
-        /** 页面启动时查询某插件是否已装（返回 "1"/"0"），用于回填按钮状态 */
         @JavascriptInterface
         fun installed(id: String): String =
-            if (com.example.applicationoneapp.data.Plugins.isInstalled(this@PluginsActivity, id)) "1" else "0"
-    }
+            if (Plugins.isInstalled(this@PluginsActivity, id)) "1" else "0"
 
-    // ------------------------------------------------------------ 返回
+        @JavascriptInterface
+        fun localVersion(id: String): String =
+            PluginRepo.installedVersion(this@PluginsActivity, id).toString()
 
-    private fun registerBack() {
-        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
-            override fun handleOnBackPressed() {
-                if (::web.isInitialized && web.canGoBack()) web.goBack() else finish()
+        @JavascriptInterface
+        fun isRemote(id: String): String =
+            if (Plugins.isRemote(this@PluginsActivity, id)) "1" else "0"
+
+        /**
+         * 在线版入口：下载 remote HTML → 登记展示信息 → 写入已安装。
+         * json 是 manifest.json 里那一项原样传进来，避免再请求一次网络。
+         * 返回 "ok" 或 "err:原因"。
+         */
+        @JavascriptInterface
+        fun getRemote(id: String, json: String): String = try {
+            val o = JSONObject(json)
+            val meta = PluginRepo.PluginMeta(
+                id = o.optString("id", id),
+                name = o.optString("name", id),
+                desc = o.optString("desc"),
+                icon = o.optString("icon", "package"),
+                tone = o.optString("tone", "ink"),
+                version = o.optInt("version", 1),
+                entry = o.optString("entry"),
+                dev = o.optString("dev", "UniHub 官方"),
+                cat = o.optString("cat", "实用工具"),
+                date = o.optString("date"),
+                tags = mutableListOf<String>().apply {
+                    o.optJSONArray("tags")?.let { ta ->
+                        for (i in 0 until ta.length()) add(ta.optString(i))
+                    }
+                },
+            )
+            if (meta.entry.isBlank()) {
+                "err:缺少入口"
+            } else {
+                PluginRepo.download(this@PluginsActivity, meta)
+                Plugins.registerRemote(this@PluginsActivity, meta)
+                Plugins.install(this@PluginsActivity, meta.id)
+                "ok"
             }
-        })
-    }
-
-    // ------------------------------------------------------------ 边距
-
-    private fun applyInsets(root: View) {
-        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-        val light = !dark
-        controller.isAppearanceLightStatusBars = light
-        controller.isAppearanceLightNavigationBars = light
-        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
-            val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
-            v.setPadding(0, sys.top, 0, sys.bottom)
-            insets
+        } catch (e: Exception) {
+            "err:" + (e.message ?: "下载失败").take(80)
         }
+
+        /** 打开已下载的网页插件 */
+        @JavascriptInterface
+        fun openRemote(id: String): String =
+            if (Plugins.isRemote(this@PluginsActivity, id) && PluginRepo.hasLocal(this@PluginsActivity, id)) {
+                runOnUiThread {
+                    val i = Intent(this@PluginsActivity, WebPluginActivity::class.java)
+                    i.putExtra(WebPluginActivity.EXTRA_ID, id)
+                    startActivity(i)
+                }
+                "ok"
+            } else "err:尚未下载"
     }
 
     // ------------------------------------------------------------ 生命周期
@@ -216,6 +263,17 @@ class PluginsActivity : AppCompatActivity() {
         super.finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(R.anim.route_in, R.anim.route_out)
+    }
+
+    private fun applyInsets(root: View) {
+        val controller = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
+        controller.isAppearanceLightStatusBars = !dark
+        controller.isAppearanceLightNavigationBars = !dark
+        ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
+            val sys = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            v.setPadding(0, sys.top, 0, sys.bottom)
+            insets
+        }
     }
 }
 

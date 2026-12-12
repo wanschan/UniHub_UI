@@ -1,15 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 系统通知栏里的流体云卡片。RemoteViews 只支持 framework View，不能用 AppCompat/自定义控件。 -->
+<!-- 系统通知栏里的流体云卡片。RemoteViews 只支持 framework View，不能用 AppCompat/自定义控件。
+     四段信息压成两行：行1 时间 + 地点，行2 课程名 + 倒计时，字段一个不少。 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@+id/fc_root"
     android:layout_width="match_parent"
     android:layout_height="wrap_content"
     android:orientation="vertical"
     android:background="@drawable/bg_fc_card"
-    android:paddingStart="20dp"
-    android:paddingTop="18dp"
-    android:paddingEnd="20dp"
-    android:paddingBottom="16dp">
+    android:paddingStart="18dp"
+    android:paddingTop="12dp"
+    android:paddingEnd="18dp"
+    android:paddingBottom="12dp">
 
     <TextView
         android:id="@+id/fc_tag"
@@ -20,57 +21,81 @@
         android:textSize="11sp"
         android:letterSpacing="0.08" />
 
-    <TextView
-        android:id="@+id/fc_time"
+    <!-- 行1：大字时间（左）+ 地点（右），都不换行 -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
-        android:gravity="center_horizontal"
-        android:includeFontPadding="false"
-        android:text="--:-- – --:--"
-        android:textColor="#FFFFFFFF"
-        android:textSize="28sp"
-        android:typeface="monospace" />
+        android:layout_marginTop="7dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
 
-    <TextView
-        android:id="@+id/fc_place"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="4dp"
-        android:gravity="center_horizontal"
-        android:includeFontPadding="false"
-        android:text="-"
-        android:textColor="#FFFFFFFF"
-        android:textSize="21sp" />
+        <TextView
+            android:id="@+id/fc_time"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:text="--:-- – --:--"
+            android:textColor="#FFFFFFFF"
+            android:textSize="25sp"
+            android:typeface="monospace" />
 
-    <TextView
-        android:id="@+id/fc_course"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginTop="6dp"
-        android:gravity="center_horizontal"
-        android:text="-"
-        android:textColor="#9AA0AC"
-        android:textSize="13sp" />
+        <TextView
+            android:id="@+id/fc_place"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:maxWidth="120dp"
+            android:text="-"
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp" />
+    </LinearLayout>
 
-    <TextView
-        android:id="@+id/fc_countdown"
+    <!-- 行2：小字课程名（左）+ 橙色倒计时（右），都不换行 -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="16dp"
-        android:gravity="center_horizontal"
-        android:includeFontPadding="false"
-        android:text="-"
-        android:textColor="#FFE8663A"
-        android:textSize="20sp"
-        android:textStyle="bold" />
+        android:layout_marginTop="2dp"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+
+        <TextView
+            android:id="@+id/fc_course"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:text="-"
+            android:textColor="#9AA0AC"
+            android:textSize="12sp" />
+
+        <TextView
+            android:id="@+id/fc_countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:includeFontPadding="false"
+            android:singleLine="true"
+            android:ellipsize="end"
+            android:maxWidth="200dp"
+            android:text="-"
+            android:textColor="#FFE8663A"
+            android:textSize="15sp"
+            android:textStyle="bold" />
+    </LinearLayout>
 
     <!-- RemoteViews 不支持裸 <View> 当分隔线，用空 TextView + 背景代替 -->
     <TextView
         android:layout_width="match_parent"
         android:layout_height="1dp"
-        android:layout_marginTop="18dp"
-        android:layout_marginBottom="14dp"
+        android:layout_marginTop="9dp"
+        android:layout_marginBottom="9dp"
         android:background="#2E313A" />
 
     <TextView
@@ -79,8 +104,8 @@
         android:layout_height="wrap_content"
         android:background="@drawable/bg_fc_dnd"
         android:gravity="center"
-        android:paddingTop="11dp"
-        android:paddingBottom="11dp"
+        android:paddingTop="9dp"
+        android:paddingBottom="9dp"
         android:text="开启免打扰"
         android:textColor="#FFE8663A"
         android:textSize="14sp" />

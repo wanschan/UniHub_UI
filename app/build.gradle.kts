@@ -25,6 +25,10 @@ val brevoSenderName = localProps.getProperty("brevo.senderName")
 val circlesApiBase = localProps.getProperty("circles.apiBase")
     ?: "https://cloud1-d6gdcca13b71e6566-1524930793.ap-shanghai.app.tcloudbase.com/api/circles"
 
+// 远程插件仓库根地址（GitHub Pages 静态站点，公开读，非密钥）
+val pluginRepoBase = localProps.getProperty("plugin.repoBase")
+    ?: "https://wanschan.github.io/unihub/plugins"
+
 android {
     namespace = "com.example.applicationoneapp"
     compileSdk {
@@ -35,8 +39,8 @@ android {
         applicationId = "com.example.applicationoneapp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 8
-        versionName = "26w50a"
+        versionCode = 9
+        versionName = "26w50b"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -45,6 +49,7 @@ android {
         buildConfigField("String", "BREVO_SENDER_EMAIL", brevoSenderEmail.asBuildConfigString())
         buildConfigField("String", "BREVO_SENDER_NAME", brevoSenderName.asBuildConfigString())
         buildConfigField("String", "CIRCLES_API_BASE", circlesApiBase.asBuildConfigString())
+        buildConfigField("String", "PLUGIN_REPO_BASE", pluginRepoBase.asBuildConfigString())
     }
 
     buildTypes {

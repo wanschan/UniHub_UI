@@ -19,6 +19,62 @@ UniHub 的每一次更新都有一个可读、可排序的编号，规则如下�
 
 ---
 
+## 26w50b · 2026-12-12
+
+> 一句话：插件库整体搬到线上、成绩单可以导入，首页再点一次「首页」滑出今日总览。
+
+### 新增
+
+- **首页总览层**（`ui/page/HomeOverviewPage.kt`）
+  在「首页」Tab 上**再点一次「首页」**即滑出（再点一次收起，返回键也可以收起）。整页不新开 Activity，
+  盖在首页之上、悬浮导航条之下：导航条位置、高度、四个 Tab 全部保持原样。
+  - 顶部：两行 **华文中宋**大字「最近的作业」「还有 X 天 Y 小时截止」，水平居中；下面一行小字写「课程名 的作业 · 截止时间」。
+  - 中部：最近要上的课——横向滚动卡片，紫色「今日课程 / 明日课程 / 周X课程」标签 + 课程名 + 「第 N 节起 · 地点」。
+  - 底部：「工具启动」里设为常用的入口排成 4 列网格，末尾固定一格「更多」直达插件库。
+  - 内容在「状态栏到导航条之间」的可视区里垂直居中，不顶在屏幕上方；倒计时每 30 秒刷新。
+- **作业数据仓库**（`data/HomeworkStore.kt`）
+  SharedPreferences 存 JSON；`nearest()` 优先取「还没截止里最早的一条」，全部过期取最近一条并显示「已截止」；
+  `countdownText()` 按天 / 小时 / 分钟三级降级。目前没有教务作业接口，空数据走 `demo()` 兜底
+  （概率论与数理统计A，截止「明天 14:29」动态算），后续接抓取只改写入侧。
+- **「最近要上的课」计算**（`data/TimetableStore.upcoming()`）
+  今天只看「还没下课」的课，往后最多看 7 天，按当前周走 `weekMatches` 过滤单双周 / 起止周，按时间先后排序。
+- **在线插件仓库**（`data/PluginRepo.kt` / `ui/WebPluginActivity.kt` / `ui/PluginsActivity.kt`）
+  插件内容放在 GitHub Pages：插件库页面 fetch `manifest.json` 展示插件，点「获取」通过 JS Bridge 把
+  `entry` 指向的 HTML 下载进 `filesDir`，首页出现卡片后由 `WebPluginActivity` 打开本地页面。
+  manifest 里的 `version` 变大时按钮变「更新」，覆盖下载即可——**上架 / 更新插件不再需要发新版 APK**。
+- **六个旧原生插件改为「网页启动器」**（`data/Plugins.kt`）
+  门锁 / 地图 / 取件码 / 淘宝取件码 / 课程表 / 开发者测试 / 成绩单的原生能力仍在 APK 里，
+  但入口与说明必须从在线仓库获取；`Plugins.BUILTIN` 固定为空，`defaultInstalled()` 返回空列表，
+  未下载前任何入口都到不了这些页面。`WebPluginActivity.openNative(id)` 是唯一白名单。
+- **成绩单导入**（`data/GradeParser.kt` / `data/GradeStore.kt` / `ui/BrowserActivity.kt` / `ui/GradesActivity.kt`）
+  内置浏览器新增「成绩」模式：打开 `grade_home.html`，在教务系统成绩查询页点「导入当前页成绩」，
+  `GRADE_EXTRACT_JS` 只把表格每行的字段名和值搬回来，字段归一与容错全在 `GradeParser`（不依赖 `org.json`，可 JVM 单测）。
+  成绩单页改为：绩点总览（GPA / 已修学分 / 课程数）+ 按学年学期筛选的明细，教务没给绩点时按 4.0 制兜底换算。
+- **淘宝取件码插件**（`ui/TaobaoPickupCodeActivity.kt`）：打开直达菜鸟取件页，非 http(s) scheme 交系统拉起 App。
+- **华文中宋全局缓存**（`common/Fonts.kt`）：`stzhongs.ttf` 约 12MB，改为全进程单例，课表页与总览页共用。
+- **工具入口单一来源**（`ui/widget/ToolVisuals.kt` / `ui/ItemRouter.kt`）：标题 / 图标 / 配色与 id → 页面路由
+  从 `HomePage` 与 `MainActivity` 收敛出来，首页与总览页点同一个卡片去同一个地方。
+
+### 改进
+
+- **流体云通知卡片压成两行**（`res/layout/notification_fluid_cloud.xml`）：行 1 时间 + 地点，行 2 课程名 + 倒计时，
+  四段信息一个不少，内边距从 18/20dp 收到 12/18dp，卡片更紧凑。
+- **智能门锁「一键开门」**（`ui/SmartLockActivity.kt`）：常用设备区与附近设备列表里已固定的设备，
+  按钮由「连接」改为「开门」，点击自动扫到该 MAC → 连接 → 写开门帧，15 秒扫描超时兜底。
+- **节次作息时间表统一**：原先散在 `TimetablePage` 的 `periodStartMin / periodEndMin` 迁到 `TimetableStore`，
+  课表页改为委托，总览页的「第 N 节起」与课表时间轴不会再是两套时间。
+- 总览层与首页数据同步：从「更多」进插件库获取 / 移除后返回，作业、课表、常用三块自动重读重画。
+- `MainActivity.openItem` 改为委托 `ItemRouter`，提示文案仍走首页的自定义 Toast。
+
+### 说明
+
+- 插件库与插件内容依赖 `PLUGIN_REPO_BASE`（`local.properties` 注入的 GitHub Pages 地址），离线时用 `assets/plugins.html` 兜底（内置列表为空）。
+- 本次无云函数与接口变更，后端无需重新部署。
+- 总览页的「最近的作业」在接入教务作业抓取前显示兜底示例，接入后自动切真实数据。
+
+---
+
+
 ## 26w50a · 2026-12-10
 
 > 一句话：课表按周数显示、点赞状态跨页一致；新增流体云通知栏与两个插件，圈子大图查看与切页底栏一并打磨。

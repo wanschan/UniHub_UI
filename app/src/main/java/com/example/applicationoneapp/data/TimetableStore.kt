@@ -5,6 +5,7 @@ import androidx.core.content.edit
 import com.example.applicationoneapp.R
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.Calendar
 
 /**
  * 课表数据仓库。
@@ -147,6 +148,110 @@ object TimetableStore {
             val diffDays = ((today.timeInMillis - start.time) / 86_400_000L).toInt()
             if (diffDays < 0) 0 else diffDays / 7 + 1
         }.getOrDefault(0)
+    }
+
+    // ------------------------------------------------------------ 节次作息（页面共用）
+
+    /**
+     * 节次 → 开始分钟（当日 00:00 起）。
+     *
+     * 与课表表头作息一致：上午 8:00 起、下午 14:00 起、晚上 19:00 起，每节 50 分钟 + 10 分钟课间。
+     * 课表页与首页总览页都从这里取，避免两处各写一份时间表后慢慢漂移。
+     */
+    fun periodStartMin(period: Int): Int = when (period) {
+        1 -> 8 * 60
+        2 -> 9 * 60
+        3 -> 10 * 60 + 10
+        4 -> 11 * 60 + 10
+        5 -> 14 * 60
+        6 -> 15 * 60
+        7 -> 16 * 60 + 10
+        8 -> 17 * 60 + 10
+        9 -> 19 * 60
+        10 -> 20 * 60
+        11 -> 21 * 60
+        12 -> 22 * 60
+        else -> 8 * 60
+    }
+
+    /** 节次 → 结束分钟（含课间，按第 [period] 节下课时间） */
+    fun periodEndMin(period: Int): Int = periodStartMin(period) + 50
+
+    /** 周几（1 = 周一 … 7 = 周日）的中文数字 */
+    fun dayName(day: Int): String = when (day.coerceIn(1, 7)) {
+        1 -> "一"
+        2 -> "二"
+        3 -> "三"
+        4 -> "四"
+        5 -> "五"
+        6 -> "六"
+        else -> "日"
+    }
+
+    /** 今天周几，1 = 周一 … 7 = 周日（Calendar 的周日 = 1，这里换算） */
+    fun todayDay(now: Long = System.currentTimeMillis()): Int {
+        val dow = Calendar.getInstance().apply { timeInMillis = now }.get(Calendar.DAY_OF_WEEK)
+        return if (dow == Calendar.SUNDAY) 7 else dow - 1
+    }
+
+    /** 今天过了多少分钟（自 00:00） */
+    fun nowMinute(now: Long = System.currentTimeMillis()): Int {
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        return cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE)
+    }
+
+    /**
+     * 最近要上的一节。
+     *
+     * @param dayOffset 0 = 今天（且还没下课），1 = 明天 … 6 = 六天后
+     * @param course    原始课程块
+     * @param dayLabel  卡片上的标签文案：「今日课程 / 明日课程 / 周三课程」
+     * @param startMin  开始分钟，用于排序与展示
+     */
+    data class Upcoming(
+        val dayOffset: Int,
+        val course: CourseItem,
+        val dayLabel: String,
+        val startMin: Int,
+    )
+
+    /**
+     * 从「现在」往后找最近的几节要上的课（含正在上的那节）。
+     *
+     * 规则：
+     *  - 今天只看「还没下课」的课，已经上完的不再出现在「最近要上的课」里；
+     *  - 往后最多看 7 天，按周次过滤（单双周 / 起止周都走 [weekMatches]）；
+     *  - 结果按时间先后排序，最多 [limit] 条。
+     */
+    fun upcoming(
+        ctx: Context,
+        limit: Int = 4,
+        now: Long = System.currentTimeMillis(),
+    ): List<Upcoming> {
+        val courses = load(ctx)
+        if (courses.isEmpty()) return emptyList()
+        val today = todayDay(now)
+        val nowMin = nowMinute(now)
+        val week = currentWeek(ctx)
+        val out = ArrayList<Upcoming>()
+
+        for (offset in 0..6) {
+            val abs = today - 1 + offset
+            val day = abs % 7 + 1
+            val targetWeek = week + abs / 7
+            val label = when (offset) {
+                0 -> "今日课程"
+                1 -> "明日课程"
+                else -> "周${dayName(day)}课程"
+            }
+            courses.asSequence()
+                .filter { it.day == day && weekMatches(it.weeks, targetWeek) }
+                .filter { if (offset == 0) periodEndMin(it.start + it.span - 1) > nowMin else true }
+                .sortedBy { it.start }
+                .forEach { out.add(Upcoming(offset, it, label, periodStartMin(it.start))) }
+            if (out.size >= limit) break
+        }
+        return out.take(limit)
     }
 
     /**
