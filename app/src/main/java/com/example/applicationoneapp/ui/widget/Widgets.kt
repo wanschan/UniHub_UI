@@ -15,6 +15,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -70,7 +71,11 @@ open class PageShell(context: Context) : LinearLayout(context) {
         // 底纹统一画在 MainActivity 的根容器上，四个 PageShell 全部透明，
         // 切页时只有内容在平移，底纹始终是一整块，不会跟着动或出现接缝
 
-        head = FrameLayout(context)
+        head = FrameLayout(context).apply {
+            // 首页 AI 入口靠负 margin 往页头上方挪，这里不裁掉超出的绘制
+            clipChildren = false
+            clipToPadding = false
+        }
         addView(head, LinearLayout.LayoutParams(MP, WC))
 
         val sheetBox = FrameLayout(context)
@@ -157,9 +162,19 @@ open class PageShell(context: Context) : LinearLayout(context) {
     }
 }
 
-/** 大标题 Today + 日期 */
-fun buildTodayHead(context: Context, title: String, dateText: String): LinearLayout =
-    LinearLayout(context).apply {
+/** 大标题 Today + 日期；传入 [onAi] 时右上角多一枚 AI 助手入口 */
+fun buildTodayHead(
+    context: Context,
+    title: String,
+    dateText: String,
+    onAi: (() -> Unit)? = null,
+): FrameLayout {
+    val box = FrameLayout(context).apply {
+        // 入口按钮用了负 topMargin 上移，父容器不能把超出顶部的部分裁掉
+        clipChildren = false
+        clipToPadding = false
+    }
+    val column = LinearLayout(context).apply {
         orientation = LinearLayout.VERTICAL
         addView(TextView(context).apply {
             text = title
@@ -176,6 +191,50 @@ fun buildTodayHead(context: Context, title: String, dateText: String): LinearLay
             setPadding(0, context.sdpI(10f), 0, context.sdpI(4f))
         })
     }
+    box.addView(column, FrameLayout.LayoutParams(MP, WC))
+    if (onAi != null) {
+        val size = context.sdpI(44f)
+        box.addView(aiEntryButton(context, onAi), FrameLayout.LayoutParams(size, size).apply {
+            gravity = Gravity.TOP or Gravity.END
+            topMargin = context.sdpI(-12f)
+        })
+    }
+    return box
+}
+
+/**
+ * 首页右上角 AI 入口：圆形玻璃底 + 星芒图标（配色随主题走 accent）。
+ * 首页本体与首页总览层共用同一个按钮，位置和观感保持一致。
+ */
+fun aiEntryButton(context: Context, onClick: () -> Unit): View {
+    val ctx = context
+    val dark = ThemePrefs.isDark(ctx)
+    val box = FrameLayout(ctx).apply {
+        background = if (dark) {
+            Ui.rounded(
+                ctx, Ui.color(ctx, R.color.card), 999f,
+                1f, Ui.color(ctx, R.color.hairline_2), withStroke = true,
+            )
+        } else {
+            Ui.rounded(
+                ctx, Color.WHITE, 999f,
+                1f, Ui.color(ctx, R.color.hairline), withStroke = true,
+            )
+        }
+        elevation = if (dark) 0f else dpF(ctx, 2.5f)
+        isClickable = true
+        contentDescription = "AI 助手"
+        setOnClickListener { onClick() }
+        pressFeedback(0.92f)
+        addView(ImageView(ctx).apply {
+            setImageResource(R.drawable.ic_ai_sparkle)
+            setColorFilter(Ui.color(ctx, R.color.accent), android.graphics.PorterDuff.Mode.SRC_IN)
+        }, FrameLayout.LayoutParams(ctx.sdpI(22f), ctx.sdpI(22f)).apply {
+            gravity = Gravity.CENTER
+        })
+    }
+    return box
+}
 
 /** 真实今天的日期文案，如「December 7，2026」，替换掉原先写死的 June 22，2026 */
 fun todayText(): String =

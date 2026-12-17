@@ -19,6 +19,161 @@ UniHub 的每一次更新都有一个可读、可排序的编号，规则如下�
 
 ---
 
+## 26w51e · 2026-12-17
+
+> 一句话：首页右上角新增 AI 助手入口，接入 DeepSeek 流式对话；入场是四周浮现的彩色跑马灯 + 由重到轻的震动，发消息前面板半透明、发出后才落聊天框。
+
+### 新增
+
+- **AI 助手**（`AiAssistantActivity.kt` + `data/AiAssistant.kt`）：首页 / 总览右上角星芒入口进入，DeepSeek `/chat/completions` 流式输出，带本机课表 / 作业 / 时间上下文与多轮对话；无 Key 或联网失败自动退回本机规则作答。助手自称 **CJIntelligence**。
+- **彩色跑马灯边框**（`ui/widget/AuroraEdgeView.kt`）：8 色首尾相接的 `SweepGradient` 绕屏幕四边流动，多层描边模拟光晕；入场从四周向屏幕内收缩浮现（不再整页从上往下刷），退出对称淡出。
+- **呼出震动**：`VibrationEffect` 波形由重到轻（振幅 220→30，约 820ms），配合跑马灯渐入；Manifest 新增 `VIBRATE` 权限。
+- **AI 半透明浮层**：主题 `Theme.UniHub.AiOverlay`（translucent 窗口）；未发消息前底纹半透明透出首页，发出第一条消息后底纹补实、聊天框淡入上移。
+
+### 改进
+
+- **输入条细节**：placeholder「发消息…」用华文中宋自绘（`SerifHintEditText`），正文仍是无衬线；删掉左侧模型胶囊，发送圆钮不再被挤出裁切。
+- **模型配置**：`local.properties` 的 `deepseek.model=deepseek-flash` 经 `BuildConfig` 注入，请求带 `thinking.type=disabled`，避免思考 token 吃掉正文。
+
+### 已知问题
+
+- 需网络才能用 DeepSeek 流式回答；无网络 / 无 Key 时走本机规则，答案较简略。
+
+---
+
+## 26w51d · 2026-12-16
+
+> 一句话：新增「虚拟定位」插件；学习通作业导入改为从「我的课程」逐门进各科作业界面，课程卡片 / 状态文案不再被当成作业存下来。
+
+### 新增
+
+- **虚拟定位插件**（`VirtualLocationActivity.kt`）：基于 Android `LocationManager` 的 `addTestProvider` / `setTestProviderLocation` 伪造 GPS，填经纬度一键定位，内置黄骅校区 / 沧州 / 北京 / 上海常用位置，坐标本地持久化。网页启动器（`p/virtuallocation/index.html`）+ 原生页，从插件库获取后直达。
+- **首页「虚拟位置」入口落地**：`ItemRouter` 里原「即将开放」占位改为直达 `VirtualLocationActivity`。
+- **模拟位置权限**：`AndroidManifest` 新增 `ACCESS_MOCK_LOCATION`，首次使用需在「开发者选项 → 选择模拟位置信息应用」选 UniHub。
+
+### 改进
+
+- **学习通作业按课程导入**（`HOMEWORK_EXTRACT_JS` v3 / `COURSE_LIST_EXTRACT_JS` v2）：从「我的课程」页只认同时带 `courseid` + `clazzid` 的课程学习页链接，排除课程门户 / 作业 / 考试 / 登录链接；作业抽取只认带作业链接或作业状态词（未交 / 已完成 / 待批阅…）的行，课程卡片、侧栏导航、「课程已结束」「已截止」这类文案不再被当成作业。
+- **点课程进作业界面**：批量导入在课程外壳页自动点侧栏「作业」进入该课程作业列表；没解析出具体作业条目时，存一条指向该课程作业界面的入口，点击直接进学习通作业列表。
+- **作业页改为只读浏览**（`MODE_BROWSE`）：从作业清单点进来不再显示底部导入条，只留顶栏返回 / 地址栏 / 刷新。
+- **清掉旧脏数据**（`HomeworkStore.load`）：读库时过滤「课程已结束」这类被误存的状态文案，首页「最近的作业」不会再显示它们。
+- **课程名取值不再串卡**（`COURSE_LIST_EXTRACT_JS` v2）：向上找卡片标题时一旦越过卡片边界（父容器里 ≥2 个课程链接）就停，避免拿到隔壁课程的标题；`课程已结束` 等状态文案不进课程名。
+
+---
+
+## 26w51c · 2026-12-16
+
+> 一句话：圈子后端从 CloudBase 迁到 Supabase，发帖、点赞、图片上传全部走云端；顺带修好了智能门锁和取件码，首页总览与扫码取景也做了打磨。
+
+### 新增
+
+- **圈子后端接入 Supabase**（`data/CirclesApi.kt` 重写）：PostgREST 直连 `circles_posts` / `circles_likes` / `circles_comments` 三张表，图片上传到 public bucket `circles`；无需云函数中间层，也不再受 CloudBase 体验版资源点停服影响。
+- **建表与权限脚本**（`supabase/migrations/20261215140000_init_circles.sql`）：三张表 + 索引 + RLS 策略 + anon 授权 + 图片桶策略，一条脚本在 Supabase SQL Editor 跑完即可；重复执行幂等。
+- **常用设备保存开门码**（`SmartLockActivity.kt`）：固定设备时把当前 hex 开门码和目标 UUID 一起存进本机，下次一键开门直接用保存的码；已连接设备可点「存码」更新。
+
+### 改进
+
+- **智能门锁 BLE 四个真 bug 修复**（`SmartLockActivity.kt`）：写帧加串行队列（等回调再发下一帧，3 秒超时兜底）、扫描回调同步置位防重入、重连前清 `connectedDevice`、CCCD 订阅完成后再发开门帧。换码后不动、二次开门失效的问题一并解决。
+- **淘宝取件码入口换回可用地址**（`TaobaoPickupCodeActivity.kt`）：`h5.cainiao.com` 无 DNS 记录，改用淘宝官方身份码页，首次打开需登录淘宝账号。
+- **首页总览课程卡片居中吸附**（`HomeOverviewPage.kt`）：首张与末张都能滚到正中，停手 140 ms 后按卡片中心吸附；「更多」改为收起总览回首页本体。
+- **课表表头日期与作息可配**（`TimetableStore.kt`）：表头按开学日期算真实月日，不再写死；12 节上课时间在课表页可逐条改，通知栏与课表共用同一份。
+- **首页 Tab 与启动页**：冷启动落在总览层，点「首页」回本体、再点回总览；从其它 Tab 点回首页也直接进总览。
+- **扫码取景框放大**（`HomePage.kt` / `CameraPreview.kt`）：卡片高度 300→320 dp、取景角标边长 206→264 dp，相机预览放大 1.20 倍，暗边被裁到框外。
+- **下架「课程表 Pro」插件**：与内置课表重复，从插件库 manifest、仓库文件、图标映射和原生白名单里一并移除，已装过的会自动清理。
+
+### 安全
+
+- Supabase 使用新版 **Publishable key**（`sb_publishable_...`）：只放 `apikey` 请求头，不再塞进 `Authorization: Bearer`（新 key 不是 JWT）。
+- 项目 URL / key 走 `local.properties` → `BuildConfig` 注入，源码、README、Git 仓库里都不出现真实值。
+
+### 已知问题
+
+- 圈子 RLS 当前对 anon 全读写，身份靠客户端传 `owner_id`，没有服务端鉴权；评论只有计数，完整评论区尚未实现。
+- 登录仍是纯客户端实现，验证码本机生成 / 本机校验；Brevo Key 仍会被打进 APK，可反编译提取。
+- 课程、扫码历史仍是本机 Mock 数据；包名仍为占位符 `com.example.applicationoneapp`。
+
+---
+
+## 26w51b · 2026-12-15
+
+> 一句话：作业抓取能钻进「课程外壳页」了，并且可以一键导入全部学科的作业。
+
+### 新增
+
+- **全部学科批量导入**（`BrowserActivity.MODE_HOMEWORK_ALL` + `COURSE_LIST_EXTRACT_JS`）
+  从「我的课程」页枚举课程卡片（`courseid` + `clazzid` 链接，含 onclick / data-url 里的地址，
+  也递归 iframe / shadow root），再逐门打开课程页 → 找「作业」入口或内嵌 frame → 抓作业列表；
+  进度在底栏实时显示，可随时「停止并保存已导入的」。
+- **作业清单合并写入**（`HomeworkStore.merge`）
+  批量导入按「链接 / 课程+标题」覆盖同一条，这次没打开成功的课程不清掉旧条目。
+- **作业页新增「导入全部学科作业 →」按钮**（`HomeworkActivity`）
+
+### 改进
+
+- **作业抽取脚本升级到 v2**（`BrowserActivity.HOMEWORK_EXTRACT_JS`）
+  在原有选择器扫描之外：扫 open shadow root、收集跨域 iframe 的 src、收集导航里的
+  「作业」入口（含 onclick / data-url 里藏的地址）；诊断新增 `frames` / `navWork` /
+  `classes` / `links`，抓不到时能直接看出是外壳页还是识别失败。
+- **课程外壳页自动钻进内嵌作业页**
+  当前页只有顶部导航、正文在内嵌 iframe 时，自动打开「作业」入口或内容 frame 再抓，
+  最多 3 次（批量导入里每门最多 4 次），不会在 frame 之间来回打转。
+
+---
+
+## 26w51a · 2026-12-14
+
+> 一句话：新增「学习通作业」插件 —— 作业清单抓到本机只做截止提醒，点一条跳回学习通原页面作答。
+
+### 新增
+
+- **学习通作业插件**（`plugin_repo/p/homework/` · `manifest.json` 第 8 项）
+  网页启动器：入口与说明从在线仓库下载，按钮经 `UniHubPluginHost.openNative("homework")` 调起 `HomeworkActivity`。
+  不默认预装，需在插件库点「获取」。
+- **作业清单页**（`ui/HomeworkActivity.kt`）
+  深色统计卡（待交 / 已交 / 已截止未交 / 本周到期）+ 按截止时间排序的清单：课程名、标题、
+  状态徽标（待交 / 已交 / 待批阅）、截止时间与倒计时（30 秒刷新）。点一条用内置浏览器打开学习通
+  那条作业的原页面作答；长按可复制链接 / 拿系统浏览器打开 / 删除单条。
+- **作业抓取**（`ui/BrowserActivity.kt` 新增 `MODE_HOMEWORK` + `HOMEWORK_EXTRACT_JS`）
+  内置浏览器的第三种导入模式：不认单一 class，按一批候选选择器扫（`work-item` / `workList li` / `tr`…），
+  递归进同源 iframe，从每个块反推标题 / 截止时间 / 状态 / 作业链接；列表异步填充时按 800~1600 ms
+  退避重抓 5 次，失败弹「作业诊断」可一键复制。
+- **作业解析器**（`data/HomeworkParser.kt`）
+  时间格式归一（`2026-12-20 23:59` / `2026年12月20日` / `12-20 23:59` / `剩余2天3小时` / `明天 09:00`）、
+  状态归一（未交 / 已完成 / 待批阅）、标题清洗与同链接去重；自带 MiniJson，JVM 可直测
+  （`HomeworkParserTest`，8 个断言全绿）。
+- **作业仓库扩展**（`data/HomeworkStore.kt`）
+  `Homework` 增加 `status` / `url`，旧 JSON 缺字段按空处理；新增 `save(source)` / `updatedAt` /
+  `summary` / `statusLabel` / `normalizeStatus`；`nearest()` 只看没交的，全交完才回落到最晚一条。
+
+### 改进
+
+- 首页总览「最近的作业」大字与副标题可点击，直接进作业清单页。
+- 内置浏览器顶栏文案改成按模式取，新增 `EXTRA_TITLE` / `EXTRA_SUBTITLE` 供调用方覆盖；
+  诊断弹层抽成成绩 / 作业共用的一份。
+- 工具入口图标补 `ic_service_homework`，`ToolVisuals` 增加 `homework` 映射（首页卡片与插件库一致）。
+
+### 修复
+
+- **学习通登录页整屏发白（报「打不开」）**：`BrowserActivity` 的 WebView 原来用
+  `FORCE_DARK_AUTO`，系统深色模式下它会把学习通登录页反成「白底白字」——DOM 里有字、
+  `innerText` 也有 66 个字符，但人眼看就是纯白屏。改成 `FORCE_DARK_OFF`：第三方站点
+  （学习通 / 教务系统）保持自己的配色；本地 `*_home.html` 本来就走 `?dark=` 参数，不受影响。
+  第三方 URL 的 WebView 底色同时固定白色，深色模式下不再先闪一块黑。
+- **白屏判定误报**：作业模式 `onPageFinished` 原来按 `innerText.length < 80` 判「页面几乎是空的」，
+  而学习通登录页正文只有 66 字，任何时候都误报。改成数 `input` / `input[type=password]` + 文字量：
+  有输入框就提示「已到学习通登录页：登录后进『我的课程』→ 课程 → 作业列表」。
+- **加载中分不清白屏**：加了一层「正在打开页面…」提示，`onPageStarted` 显示、`onPageFinished` 收起。
+- **学习通证书链**：新增 `onReceivedSslError`，仅对 `chaoxing.com` / `chaoxing.cn` 放行
+  （国产 ROM 的 WebView 常缺中间证书，表现为空白页）；其它域名照常拦下并提示。
+- **入口更近一步**：作业导入页默认开「我的课程」（`mooc1.chaoxing.com/visit/interaction`），
+  底栏加三颗快捷入口「学习通登录页 / 我的课程 / 门户首页」，不用再手敲地址栏。
+
+### 安全
+
+- 作业只存课程名、标题、截止时间、状态、作业链接；不抓题目、不缓存答案，作答始终在学习通原页面完成。
+
+---
+
 ## 26w50b · 2026-12-12
 
 > 一句话：插件库整体搬到线上、成绩单可以导入，首页再点一次「首页」滑出今日总览。

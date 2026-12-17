@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AI 助手页：从周围原地淡出（与 ai_fade_in 对称） -->
+<alpha xmlns:android="http://schemas.android.com/apk/res/android"
+    android:duration="220"
+    android:fromAlpha="1.0"
+    android:toAlpha="0.0" />

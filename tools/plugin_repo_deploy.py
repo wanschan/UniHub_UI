@@ -35,6 +35,7 @@ SITE = f'https://{OWNER}.github.io/{REPO}/{REMOTE_DIR}/'
 REMOVED = [
     'p/notes/index.html',
     'p/countdown/index.html',
+    'p/timetable/index.html',
 ]
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SRC = os.path.join(ROOT, 'plugin_repo')
@@ -176,12 +177,15 @@ def wait_build(limit=360):
 
 
 def verify():
-    checks = [
-        'manifest.json', 'index.html',
-        'p/lock/index.html', 'p/map/index.html', 'p/pickup/index.html',
-        'p/taobao_pickup/index.html', 'p/timetable/index.html', 'p/grades/index.html',
-        'p/devtest/index.html',
-    ]
+    # 按本地 plugin_repo 实际文件生成校验清单：上新插件后自动覆盖，
+    # 不用再手写文件列表（手写清单漏掉过新插件，导致「发布成功但页面 404」看不出来）。
+    checks = ['manifest.json', 'index.html']
+    local_p = os.path.join(SRC, 'p')
+    if os.path.isdir(local_p):
+        for pid in sorted(os.listdir(local_p)):
+            rel = f'p/{pid}/index.html'
+            if os.path.isfile(os.path.join(SRC, rel)):
+                checks.append(rel)
     good = True
     for rel in checks:
         url = SITE + rel + f'?cb={int(time.time())}'

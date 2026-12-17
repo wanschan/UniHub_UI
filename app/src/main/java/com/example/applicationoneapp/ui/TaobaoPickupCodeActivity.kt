@@ -35,7 +35,7 @@ import com.example.applicationoneapp.ui.widget.sdpI
  * 取件码是查码场景，用干净的 WebView 更贴合「打开就是取件码界面」。
  *
  * 淘宝与拼多多的取件码不同：淘宝系取件码由菜鸟提供，网页端没有单一固定入口，
- * 默认用菜鸟裹裹取件 H5，首次打开需登录淘宝 / 菜鸟账号。
+ * 默认用淘宝官方「身份码 / 取件码」直达页（m.taobao.com），首次打开需登录淘宝账号。
  * 要换入口改 [DEFAULT_URL]，或从调用方传 EXTRA_URL 即可。
  */
 class TaobaoPickupCodeActivity : AppCompatActivity() {
@@ -43,8 +43,16 @@ class TaobaoPickupCodeActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "extra_taobao_pickup_url"
 
-        /** 默认值：菜鸟裹裹取件 H5（淘宝系取件码入口），可整体替换 */
-        const val DEFAULT_URL = "https://h5.cainiao.com/"
+        /**
+         * 默认值：淘宝「身份码 / 取件码」直达页（m.taobao.com 官方域名，实测 DNS 正常、HTTP 200）。
+         * 登录淘宝账号后可查看待取件包裹的取件码 / 身份码。
+         * 备用入口：
+         *   菜鸟出库码  https://market.m.taobao.com/app/cn-yz/multi-activity/authCode.html?bizEntry=ALIPAY_GUOGUO
+         *   淘宝校园驿站 https://pages-fast.m.taobao.com/wow/z/uniapp/1011717/last-mile-fe/end-collect-platform/school
+         * 要换入口改这里，或调用方传 EXTRA_URL。
+         */
+        const val DEFAULT_URL =
+            "https://pages-fast.m.taobao.com/wow/z/uniapp/1011717/last-mile-fe/end-collect-platform/identity-code"
     }
 
     private lateinit var web: WebView

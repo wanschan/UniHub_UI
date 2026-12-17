@@ -40,6 +40,8 @@ class MePage(
     private val onPrivacy: () -> Unit,
     private val onContact: () -> Unit,
     private val onVip: () -> Unit,
+    /** 「更多 → GitHub 直连」：交给系统浏览器打开，不走内置 WebView */
+    private val onGithub: () -> Unit = {},
 ) : PageShell(context) {
 
     private lateinit var moreBlock: LinearLayout
@@ -195,6 +197,8 @@ class MePage(
         moreBlock.addView(subDivider())
         moreBlock.addView(subRow("联系我们") { onContact() })
         moreBlock.addView(subDivider())
+        moreBlock.addView(subRow("GitHub 直连", external = true) { onGithub() })
+        moreBlock.addView(subDivider())
 
         menu.addView(logoutRow())
         refreshSettings()
@@ -251,7 +255,13 @@ class MePage(
         return row
     }
 
-    private fun subRow(label: String, onClick: () -> Unit): View {
+    /**
+     * 「更多」展开后的子项。
+     *
+     * @param external 跳去 App 外面（系统浏览器 / 其它应用）时为 true，右侧图标从「›」换成「↗」，
+     *                 让用户事先知道会离开当前界面。
+     */
+    private fun subRow(label: String, external: Boolean = false, onClick: () -> Unit): View {
         val ctx = context
         return LinearLayout(ctx).apply {
             orientation = HORIZONTAL
@@ -265,8 +275,8 @@ class MePage(
                 setTextColor(Pal.ink2(ctx))
             }, LinearLayout.LayoutParams(0, WC, 1f))
             addView(TextView(ctx).apply {
-                text = "›"
-                textSize = 17f
+                text = if (external) "↗" else "›"
+                textSize = if (external) 15f else 17f
                 setTextColor(Ui.color(ctx, R.color.ink_4))
             })
         }

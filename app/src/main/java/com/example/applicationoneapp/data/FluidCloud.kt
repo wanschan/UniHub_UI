@@ -42,8 +42,9 @@ object FluidCloud {
         }.sortedBy { it.start }
         if (todays.isEmpty()) return Snapshot.empty()
 
-        fun startMin(c: TimetableStore.CourseItem) = periodStartMin(c.start)
-        fun endMin(c: TimetableStore.CourseItem) = periodEndMin(c.start + c.span - 1)
+        fun startMin(c: TimetableStore.CourseItem) = TimetableStore.periodStartMin(ctx, c.start)
+        fun endMin(c: TimetableStore.CourseItem) =
+            TimetableStore.periodEndMin(ctx, c.start + c.span - 1)
 
         val ongoing = todays.firstOrNull { nowMin in startMin(it) until endMin(it) }
         val next = todays.firstOrNull { nowMin < startMin(it) }
@@ -64,26 +65,8 @@ object FluidCloud {
         )
     }
 
-    /** 节次 → 开始分钟，与课表页作息表一致 */
-    private fun periodStartMin(p: Int): Int = when (p) {
-        1 -> 8 * 60
-        2 -> 9 * 60
-        3 -> 10 * 60 + 10
-        4 -> 11 * 60 + 10
-        5 -> 14 * 60
-        6 -> 15 * 60
-        7 -> 16 * 60 + 10
-        8 -> 17 * 60 + 10
-        9 -> 19 * 60
-        10 -> 20 * 60
-        11 -> 21 * 60
-        12 -> 22 * 60
-        else -> 8 * 60
-    }
-
-    private fun periodEndMin(p: Int): Int = periodStartMin(p) + 50
-
-    private fun hhmm(min: Int): String = "%02d:%02d".format(min / 60, min % 60)
+    /** 分钟 → `HH:mm`，与课表页同一种写法 */
+    private fun hhmm(min: Int): String = TimetableStore.formatHhmm(min)
 
     // ------------------------------------------------------------ 免打扰
 

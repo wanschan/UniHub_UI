@@ -20,6 +20,7 @@ local.properties
 # ---------------- 本地工作目录 / 备份 ----------------
 .workbuddy/
 *.bak
+*.bak-cloudbase
 *.blend1
 dist/
 

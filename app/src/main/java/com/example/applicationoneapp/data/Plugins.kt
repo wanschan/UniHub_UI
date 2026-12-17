@@ -24,15 +24,16 @@ object Plugins {
     // 这六个 id 现在只作为「在线插件仓库的网页启动器」标识：
     // 功能仍在 APK 里（原生 Activity），但入口必须从线上下载，未获取前不可用。
     const val ID_LOCK = "lock"            // 智能门锁（网页启动器 → SmartLockActivity）
-    const val ID_TIMETABLE = "timetable"  // 课程表 Pro（网页启动器 → BrowserActivity）
     const val ID_MAP = "map"              // 实景地图（网页启动器 → CampusMapActivity）
     const val ID_PICKUP = "pickup"        // 多多取件码（网页启动器 → PickupCodeActivity）
     const val ID_TAOBAO_PICKUP = "taobao_pickup" // 淘宝取件码（网页启动器 → TaobaoPickupCodeActivity）
     const val ID_DEVTEST = "devtest"      // 开发者测试（网页启动器 → DevTestActivity）
     const val ID_GRADES = "grades"        // 成绩单（网页启动器 → GradesActivity）
+    const val ID_HOMEWORK = "homework"    // 学习通作业（网页启动器 → HomeworkActivity）
+    const val ID_VIRTUALLOCATION = "virtuallocation" // 虚拟定位（网页启动器 → VirtualLocationActivity）
 
-    /** 已从在线仓库下架的插件：老用户 SP 里可能还留着，syncRemote 时过滤掉 */
-    private val REMOVED_IDS = setOf("notes", "countdown")
+    /** 已从在线仓库下架的插件：老用户 SP 里可能还留着，syncRemote / purgeRemoved 时清掉 */
+    private val REMOVED_IDS = setOf("notes", "countdown", "timetable")
 
     data class Plugin(
         val id: String,
@@ -46,7 +47,7 @@ object Plugins {
     /**
      * 内置插件目录：固定为空。
      *
-     * 之前打包进 APK 的六个原生功能（门锁 / 地图 / 取件码 / 课程表 / 开发者测试）
+     * 之前打包进 APK 的原生功能（门锁 / 地图 / 取件码 / 成绩 / 学习通作业 / 开发者测试）
      * 已统一改成「在线插件仓库的网页启动器」：入口与说明从线上 manifest 下载到
      * filesDir，用户从插件库「获取」后才登记到 [remoteCatalog] 并出现在首页。
      * 没有下载过入口 HTML 时，这几个 id 不在任何目录里，首页不会出现、也不会被路由。
@@ -91,25 +92,28 @@ object Plugins {
 
     /**
      * 清掉已下架插件在老用户本机的残留：下载文件 + 展示信息 + 已装列表。
-     * 用 SP 标记只跑一次，避免每次渲染都做文件 IO。
+     * 按 id 记录已清理集合，后续再下架新插件只补清新增的那个，不会漏也不会重复做文件 IO。
      */
     private fun purgeRemoved(ctx: Context) {
         val store = sp(ctx)
-        val key = "purged_removed"
-        if (store.getBoolean(key, false)) return
-        for (id in REMOVED_IDS) {
+        val key = "purged_removed_ids"
+        val done = store.getString(key, null).orEmpty()
+            .split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        val todo = REMOVED_IDS - done
+        if (todo.isEmpty()) return
+        for (id in todo) {
             PluginRepo.remove(ctx, id)
             remoteCatalog.remove(id)
         }
         // 从 remote_catalog 与 installed 两个 JSON/CSV 里剔掉下架 id
         val root = JSONObject(store.getString(KEY_REMOTE, null).orEmpty().ifBlank { "{}" })
-        for (id in REMOVED_IDS) root.remove(id)
+        for (id in todo) root.remove(id)
         val saved = store.getString(KEY_INSTALLED, null).orEmpty()
         val kept = saved.split(',').map { it.trim() }.filter { it.isNotEmpty() && it !in REMOVED_IDS }
         store.edit(commit = true) {
             putString(KEY_REMOTE, root.toString())
             putString(KEY_INSTALLED, kept.joinToString(","))
-            putBoolean(key, true)
+            putString(key, (done + todo).joinToString(","))
         }
     }
 

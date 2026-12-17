@@ -483,7 +483,6 @@
 <script>
 /* ---------------- 数据 ---------------- */
 const PLUGINS = [
-  {id:'timetable', name:'课程表 Pro', dev:'UniHub 官方', cat:'学习效率', icon:'course', tone:'accent', date:'2026-05-12', featured:true, tags:['课表同步','考试提醒'], desc:'自动同步教务系统课表，支持周视图、考试周提醒与教室导航，换学期不用手动重录。'},
   {id:'water', name:'饮水助手', dev:'校园服务组', cat:'校园生活', icon:'water', tone:'ink', date:'2026-03-08', featured:true, tags:['扫码取水','余额提醒'], desc:'扫码取水、余额不足自动提醒，还能看到每台饮水机的滤芯更换时间。'},
   {id:'library', name:'图书馆占座', dev:'图管会技术部', cat:'学习效率', icon:'book', tone:'ink', date:'2026-06-21', featured:true, new:true, tags:['空位查询','预约'], desc:'实时查看各楼层自习室空位，一键预约靠窗座，离座超时会自动释放。'},
   {id:'express', name:'快递驿站', dev:'菜鸟校园', cat:'实用工具', icon:'package', tone:'ink', date:'2025-11-03', tags:['到件提醒','取件码'], desc:'到件第一时间推送，取件码集中展示，支持一次查询多个手机号。'},
@@ -701,11 +700,6 @@ document.getElementById('devBtn').addEventListener('click', () => {
 /* ---------------- 推广轮播 ---------------- */
 const PROMO_SLIDES = [
   {
-    lead:'timetable', kicker:'UNIHUB 精选 · 效率', title:'课程表 Pro · 新学期版',
-    sub:'把一整学期的安排收进一张卡，考试周自动置顶，换教室会推送提醒。',
-    minis:['grades','library','canteen','cet']
-  },
-  {
     lead:'campusmap', kicker:'UNIHUB 精选 · 探索', title:'实景校区 · 3D 地图',
     sub:'拖动旋转、双指缩放，点楼层高亮。新生第一天也能找到教学楼。',
     minis:['classroom','bus','express','card']
@@ -718,7 +712,7 @@ const PROMO_SLIDES = [
   {
     lead:'library', kicker:'UNIHUB 精选 · 自习', title:'图书馆占座',
     sub:'实时查看各楼层空位，一键预约靠窗座，离座超时自动释放。',
-    minis:['bookmarket','grades','cet','timetable']
+    minis:['bookmarket','grades','cet','classroom']
   }
 ];
 const promoTrack = document.getElementById('promoTrack');

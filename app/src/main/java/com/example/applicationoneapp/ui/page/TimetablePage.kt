@@ -110,9 +110,17 @@ class TimetablePage(
         root.addView(buildSourceBar(), LinearLayout.LayoutParams(MP, WC))
 
         val weekdays = listOf("一", "二", "三", "四", "五", "六", "日")
-        val nums = listOf(15, 16, 17, 18, 19, 20, 21)
-        // 今天星期几（0 = 周一 … 6 = 周日），用于表头高亮
-        val today = (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+        // 表头日期跟着「当前查看的那一周」走：设过开学日期就按校历推算，没设就以本周为锚
+        val monday = TimetableStore.mondayOfWeek(ctx, currentWeek)
+        val nums = (0..6).map { d ->
+            (monday.clone() as java.util.Calendar)
+                .apply { add(java.util.Calendar.DAY_OF_MONTH, d) }
+                .get(java.util.Calendar.DAY_OF_MONTH)
+        }
+        val monthLabel = "${monday.get(java.util.Calendar.MONTH) + 1}\n月"
+        // 今天星期几（0 = 周一 … 6 = 周日）；只有正在看本周时才高亮
+        val todayIdx = (java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) + 5) % 7
+        val today = if (sameDay(monday, TimetableStore.mondayThisWeek())) todayIdx else -1
 
         // ---- 表头
         val header = LinearLayout(ctx).apply {
@@ -124,7 +132,7 @@ class TimetablePage(
 
         val timeColW = ctx.sdpI(40f)
         header.addView(TextView(ctx).apply {
-            text = "6\n月"
+            text = monthLabel
             mono(Ui.Type.LABEL)
             gravity = Gravity.CENTER
             setTextColor(Ui.color(ctx, R.color.ink_3))
@@ -160,19 +168,17 @@ class TimetablePage(
 
         val times = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         bodyRow.addView(times, LinearLayout.LayoutParams(timeColW, WC))
-        // 默认值：晚上 4 节按 19:00 起、每节 50 分钟排。各校作息不同，
-        // 时间只作参考，真正对齐的是「第几节」。
-        val slots = listOf(
-            1 to "08:00\n08:50", 2 to "09:00\n09:50", 3 to "10:10\n11:00", 4 to "11:10\n12:00",
-            5 to "14:00\n14:50", 6 to "15:00\n15:50", 7 to "16:10\n17:00", 8 to "17:10\n18:00",
-            9 to "19:00\n19:50", 10 to "20:00\n20:50", 11 to "21:00\n21:50", 12 to "22:00\n22:50",
-        ).take(periodCount)
-        slots.forEach { (index, range) ->
+        // 时间轴用「上课时间设置」里的作息；没设过就是默认表（8:00 起、每节 50 分钟 + 10 分钟课间）
+        val slots = (1..periodCount).map { i ->
+            val s = TimetableStore.periodSlot(ctx, i)
+            "${TimetableStore.formatHhmm(s.startMin)}\n${TimetableStore.formatHhmm(s.endMin)}"
+        }
+        slots.forEachIndexed { idx, range ->
             times.addView(LinearLayout(ctx).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
                 addView(TextView(ctx).apply {
-                    text = index.toString()
+                    text = (idx + 1).toString()
                     mono(Ui.Type.LABEL)
                     setTextColor(Ui.color(ctx, R.color.ink_2))
                 })
@@ -228,6 +234,9 @@ class TimetablePage(
                 }
             }
         }
+
+        // 上课时间（第几节 = 几点到几点）：入口放在周数条上面
+        root.addView(buildPeriodBar(), LinearLayout.LayoutParams(MP, WC))
 
         // 周数条永远固定在课程表网格下方，不随状态板块移动
         root.addView(buildWeekBar(), LinearLayout.LayoutParams(MP, WC))
@@ -344,11 +353,16 @@ class TimetablePage(
         return card
     }
 
-    /** 节次 → 开始分钟（当日 00:00 起），与表头作息一致（时间表在 TimetableStore 里统一维护） */
-    private fun periodStartMin(period: Int): Int = TimetableStore.periodStartMin(period)
+    /** 节次 → 开始分钟（当日 00:00 起），取「上课时间设置」里的作息 */
+    private fun periodStartMin(period: Int): Int = TimetableStore.periodStartMin(context, period)
 
-    /** 节次 → 结束分钟（含课间 10 分钟换乘，按第 [period] 节下课时间） */
-    private fun periodEndMin(period: Int): Int = TimetableStore.periodEndMin(period)
+    /** 节次 → 结束分钟（该节下课时间） */
+    private fun periodEndMin(period: Int): Int = TimetableStore.periodEndMin(context, period)
+
+    /** 两个 Calendar 是否同一天 */
+    private fun sameDay(a: java.util.Calendar, b: java.util.Calendar): Boolean =
+        a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) &&
+            a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
 
     /** 按起始节次给出「上午 / 下午 / 晚上」标签 */
     private fun periodTag(period: Int): String = when {
@@ -409,6 +423,192 @@ class TimetablePage(
         })
         row.addView(next)
         return row
+    }
+
+    /**
+     * 上课时间条：显示当前作息跨度（第 1 节开始 – 最后一节结束），点开可逐节改起止。
+     * 位置在周数切换条上面，改完立刻重画时间轴与状态卡。
+     */
+    private fun buildPeriodBar(): View {
+        val ctx = context
+        val slots = TimetableStore.periodSlots(ctx)
+        val first = slots.first()
+        val last = slots[(periodCount - 1).coerceIn(0, slots.lastIndex)]
+        val span = "${TimetableStore.formatHhmm(first.startMin)} – ${TimetableStore.formatHhmm(last.endMin)}"
+
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.rounded(ctx, Pal.card(ctx), 16f)
+            setPadding(ctx.sdpI(16f), ctx.sdpI(11f), ctx.sdpI(14f), ctx.sdpI(11f))
+            isClickable = true
+            setOnClickListener { openPeriodSheet() }
+            pressFeedback(0.98f)
+        }
+        row.addView(LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(ctx).apply {
+                text = "上课时间"
+                mono(Ui.Type.LABEL)
+                setTextColor(Pal.ink(ctx))
+            })
+            addView(TextView(ctx).apply {
+                text = "$span · 共 $periodCount 节 · 点按改每节起止"
+                mono(Ui.Type.MICRO)
+                setTextColor(Ui.color(ctx, R.color.ink_4))
+                setPadding(0, ctx.sdpI(4f), 0, 0)
+            })
+        }, LinearLayout.LayoutParams(0, WC, 1f))
+        row.addView(TextView(ctx).apply {
+            text = "调整"
+            textSize = Ui.Type.LABEL
+            setTextColor(Ui.color(ctx, R.color.ink_3))
+        })
+        return row
+    }
+
+    /**
+     * 上课时间设置面板：逐节填 `HH:mm – HH:mm`。
+     *
+     * 校验分两层：单节「结束晚于开始」，整表「后一节不早于前一节结束」。
+     * 任一条不通过就停在面板里提示，不写脏数据。
+     */
+    private fun openPeriodSheet() {
+        val ctx = context
+        val current = TimetableStore.periodSlots(ctx)
+        val inputs = ArrayList<Pair<android.widget.EditText, android.widget.EditText>>(current.size)
+
+        com.google.android.material.bottomsheet.BottomSheetDialog(ctx, R.style.SheetDialog).apply {
+            val container = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(ctx.sdpI(20f), ctx.sdpI(10f), ctx.sdpI(20f), ctx.sdpI(28f))
+            }
+            container.addView(View(ctx).apply {
+                background = Ui.rounded(ctx, Ui.color(ctx, R.color.ink_4), 4f)
+            }, LinearLayout.LayoutParams(ctx.sdpI(40f), ctx.sdpI(4f)).apply {
+                gravity = Gravity.CENTER_HORIZONTAL
+                bottomMargin = ctx.sdpI(16f)
+            })
+
+            container.addView(TextView(ctx).apply {
+                text = "上课时间"
+                textSize = 19f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(Pal.ink(ctx))
+            })
+            container.addView(TextView(ctx).apply {
+                text = "按学校作息改每一节的起止，课表左侧时间轴和「正在上课」会同步"
+                textSize = 13f
+                setTextColor(Ui.color(ctx, R.color.ink_3))
+                setPadding(0, ctx.sdpI(5f), 0, ctx.sdpI(16f))
+            })
+
+            fun timeInput(value: String) = android.widget.EditText(ctx).apply {
+                setText(value)
+                textSize = 15f
+                maxLines = 1
+                inputType = android.text.InputType.TYPE_CLASS_DATETIME
+                setTextColor(Pal.ink(ctx))
+                gravity = Gravity.CENTER
+                setPadding(ctx.sdpI(6f), ctx.sdpI(9f), ctx.sdpI(6f), ctx.sdpI(9f))
+                background = Ui.rounded(ctx, Pal.card(ctx), 12f)
+            }
+
+            current.forEachIndexed { i, slot ->
+                val row = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, ctx.sdpI(5f), 0, ctx.sdpI(5f))
+                }
+                row.addView(TextView(ctx).apply {
+                    text = "第 ${i + 1} 节"
+                    textSize = 14.5f
+                    setTextColor(Pal.ink(ctx))
+                }, LinearLayout.LayoutParams(0, WC, 1f))
+
+                val start = timeInput(TimetableStore.formatHhmm(slot.startMin))
+                val end = timeInput(TimetableStore.formatHhmm(slot.endMin))
+                row.addView(start, LinearLayout.LayoutParams(ctx.sdpI(72f), WC))
+                row.addView(TextView(ctx).apply {
+                    text = "–"
+                    textSize = 14f
+                    gravity = Gravity.CENTER
+                    setTextColor(Ui.color(ctx, R.color.ink_4))
+                }, LinearLayout.LayoutParams(ctx.sdpI(20f), WC))
+                row.addView(end, LinearLayout.LayoutParams(ctx.sdpI(72f), WC))
+
+                inputs.add(start to end)
+                container.addView(row)
+            }
+
+            container.addView(LinearLayout(ctx).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(0, ctx.sdpI(18f), 0, ctx.sdpI(10f))
+                addView(TextView(ctx).apply {
+                    text = "恢复默认"
+                    textSize = 14f
+                    setTextColor(Ui.color(ctx, R.color.ink_3))
+                    isClickable = true
+                    setPadding(ctx.sdpI(4f), ctx.sdpI(6f), ctx.sdpI(4f), ctx.sdpI(6f))
+                    setOnClickListener {
+                        inputs.forEachIndexed { i, pair ->
+                            val def = TimetableStore.defaultSlots()[i]
+                            pair.first.setText(TimetableStore.formatHhmm(def.startMin))
+                            pair.second.setText(TimetableStore.formatHhmm(def.endMin))
+                        }
+                    }
+                })
+            }, LinearLayout.LayoutParams(MP, WC))
+
+            container.addView(TextView(ctx).apply {
+                text = "确定"
+                textSize = 15f
+                gravity = Gravity.CENTER
+                setTextColor(Pal.onInk(ctx))
+                background = Ui.rounded(ctx, Pal.ink(ctx), 14f)
+                isClickable = true
+                setPadding(0, ctx.sdpI(14f), 0, ctx.sdpI(14f))
+                setOnClickListener {
+                    val parsed = ArrayList<TimetableStore.PeriodSlot>(inputs.size)
+                    inputs.forEachIndexed { i, pair ->
+                        val s = TimetableStore.parseHhmm(pair.first.text.toString())
+                        val e = TimetableStore.parseHhmm(pair.second.text.toString())
+                        if (s == null || e == null) {
+                            toast("第 ${i + 1} 节格式不对，按 08:00 这样填")
+                            return@setOnClickListener
+                        }
+                        if (e <= s) {
+                            toast("第 ${i + 1} 节结束要晚于开始")
+                            return@setOnClickListener
+                        }
+                        parsed.add(TimetableStore.PeriodSlot(s, e))
+                    }
+                    for (i in 1 until parsed.size) {
+                        if (parsed[i].startMin < parsed[i - 1].endMin) {
+                            toast("第 ${i + 1} 节和上一节时间重叠了")
+                            return@setOnClickListener
+                        }
+                    }
+                    TimetableStore.setPeriodSlots(ctx, parsed)
+                    dismiss()
+                    reload()
+                    toast("上课时间已更新")
+                }
+                pressFeedback(0.98f)
+            }, LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(4f) })
+
+            val scroll = androidx.core.widget.NestedScrollView(ctx).apply {
+                isFillViewport = false
+                overScrollMode = View.OVER_SCROLL_NEVER
+                addView(container)
+            }
+            setContentView(scroll)
+            setCanceledOnTouchOutside(true)
+            show()
+            behavior.state = com.google.android.material.bottomsheet.BottomSheetBehavior.STATE_EXPANDED
+            behavior.isDraggable = true
+        }
     }
 
     /** 周数设置面板：调整当前周、总周数、开学日期（用于自动推算） */

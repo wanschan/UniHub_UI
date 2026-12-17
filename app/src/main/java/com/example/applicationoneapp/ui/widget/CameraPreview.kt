@@ -39,6 +39,16 @@ class CameraPreview(context: Context) : TextureView(context) {
     /** 取景真正开始出画面时回调，外层可据此收起「点此开启相机」提示 */
     var onPreviewReady: (() -> Unit)? = null
 
+    /**
+     * 预览放大系数，>1 时把画面边缘往取景框外裁，用来收掉画面四周的暗边/黑边。
+     * 修改后立即按当前控件尺寸重算 transform。
+     */
+    var zoom: Float = 1.20f
+        set(value) {
+            field = value.coerceAtLeast(1f)
+            configureTransform(width, height)
+        }
+
     private var wanted = false
     private var granted = false
     private var cameraDevice: CameraDevice? = null
@@ -223,7 +233,7 @@ class CameraPreview(context: Context) : TextureView(context) {
             val t = bw; bw = bh; bh = t
         }
 
-        val scale = max(viewH / bh, viewW / bw)
+        val scale = max(viewH / bh, viewW / bw) * zoom
         matrix.postScale(scale, scale, cx, cy)
         matrix.postRotate((sensorRotation - displayDeg).toFloat(), cx, cy)
         setTransform(matrix)

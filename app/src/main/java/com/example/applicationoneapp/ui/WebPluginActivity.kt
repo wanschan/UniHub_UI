@@ -49,8 +49,9 @@ class WebPluginActivity : AppCompatActivity() {
             "map" -> CampusMapActivity::class.java
             "pickup" -> PickupCodeActivity::class.java
             "taobao_pickup" -> TaobaoPickupCodeActivity::class.java
-            "timetable" -> BrowserActivity::class.java
             "grades" -> GradesActivity::class.java
+            "homework" -> HomeworkActivity::class.java
+            "virtuallocation" -> VirtualLocationActivity::class.java
             "devtest" -> DevTestActivity::class.java
             else -> null
         }

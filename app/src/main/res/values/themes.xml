@@ -15,6 +15,14 @@
         <item name="materialAlertDialogTheme">@style/ThemeOverlay.UniHub.Dialog</item>
     </style>
 
+    <!-- AI 助手：半透明浮层。未发消息前透出底下的首页，发出消息后才铺不透明底纹 -->
+    <style name="Theme.UniHub.AiOverlay" parent="Theme.UniHub">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:windowAnimationStyle">@null</item>
+    </style>
+
     <style name="Theme.UniHub.Splash">
         <item name="android:windowBackground">@color/splash_bg</item>
         <!-- 启动期间状态栏 / 导航栏直接铺 splash 底色，避免透明导航栏露出黑条 -->

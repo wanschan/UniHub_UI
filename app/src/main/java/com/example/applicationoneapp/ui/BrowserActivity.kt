@@ -31,6 +31,8 @@ import com.example.applicationoneapp.common.ThemePrefs
 import com.example.applicationoneapp.common.Ui
 import com.example.applicationoneapp.data.GradeParser
 import com.example.applicationoneapp.data.GradeStore
+import com.example.applicationoneapp.data.HomeworkParser
+import com.example.applicationoneapp.data.HomeworkStore
 import com.example.applicationoneapp.data.TimetableParser
 import com.example.applicationoneapp.data.TimetableStore
 import com.example.applicationoneapp.ui.widget.pressFeedback
@@ -51,19 +53,105 @@ class BrowserActivity : AppCompatActivity() {
     private lateinit var status: TextView
     private lateinit var importBtn: TextView
     private lateinit var tip: TextView
+    private lateinit var loadingText: TextView
 
     private var importing = false
     private val dark get() = ThemePrefs.isDark(this)
 
+    /**
+     * 白屏自愈：学习通登录页的样式在 `passport2-static.chaoxing.com`，
+     * 个别网络 / ROM 上首轮加载失败会让整页保持隐藏（DOM 有、innerText 为 0）。
+     * 同一个 URL 只自动重载一次，别把用户困在刷新循环里。
+     */
+    private var blankRetried = false
+    private var blankRetryUrl = ""
+
+    // ---- 作业模式：当前页是课程外壳时，自动钻进内嵌「作业」入口 / frame ----
+    /** 已经自动打开过的候选地址，避免在 frame 之间来回打转 */
+    private val hwVisited = HashSet<String>()
+    private var hwHop = 0
+    /** 自动跳转完这一页后，onPageFinished 直接再抓一次，不用用户再点按钮 */
+    private var hwAutoPending = false
+    /** 作业模式：当前页带侧栏「作业」导航时，是否已经点过一次（每页只点一次） */
+    private var hwClickedTab = false
+
+    // ---- 全部学科批量导入（batchMode）状态机 ----
+    private enum class BatchStage { NONE, COURSES, PAGE }
+
+    private data class BatchCourse(val name: String, val url: String)
+
+    private var batchStage = BatchStage.NONE
+    private val batchCourses = ArrayList<BatchCourse>()
+    private val batchCollected = ArrayList<HomeworkStore.Homework>()
+    private val batchFailed = ArrayList<String>()
+    private val batchVisited = HashSet<String>()
+    private var batchIndex = -1
+    private var batchHops = 0
+    private var batchCoursesTries = 0
+    private var batchPageTries = 0
+    /** 「我的课程」本身是外壳页时，钻进它的内嵌 frame 的记录 */
+    private val batchCourseFrames = HashSet<String>()
+    private var batchCourseFrameHops = 0
+    /** 当前课程页是否已经点过侧栏「作业」（每门课只点一次） */
+    private var batchClickedTab = false
+    /** 当前课程是否已结算（抓到或失败），防止同一门课被重复结算 */
+    private var batchCourseHandled = false
+    /** 当前课程找到的作业界面地址：没解析出条目时用它兜底存一条「课程 → 作业界面」 */
+    private var batchWorkUrl = ""
+    /** 抓完但没解析出条目、只存了作业界面入口的课程数 */
+    private var batchFallbackCount = 0
+    /** 延时任务只保留一个，避免 onPageFinished 与重试各挂一个造成重复抓取 */
+    private val batchCoursesTask = Runnable { if (batchStage == BatchStage.COURSES) batchReadCourses() }
+    private val batchPageTask = Runnable { if (batchStage == BatchStage.PAGE) batchInspectPage() }
+    /** 每次 load 递增：旧页面的 evaluateJavascript 回调回来发现 seq 变了就直接丢掉 */
+    private var batchSeq = 0
+
     /** 成绩模式：抓成绩表而非课表；默认课表模式，老调用方不用改 */
     private val gradeMode: Boolean
         get() = intent.getStringExtra(EXTRA_MODE) == MODE_GRADE
+
+    /** 作业模式：抓学习通作业列表（只取标题 / 截止时间 / 状态 / 链接） */
+    private val homeworkMode: Boolean
+        get() = intent.getStringExtra(EXTRA_MODE) == MODE_HOMEWORK
+
+    /** 全部学科批量导入模式：自动读「我的课程」→ 逐门课程进「作业」→ 合并到作业清单 */
+    private val batchMode: Boolean
+        get() = intent.getStringExtra(EXTRA_MODE) == MODE_HOMEWORK_ALL
+
+    /** 只读浏览模式：从作业清单点进来作答 / 看作业界面，不显示导入条 */
+    private val browseMode: Boolean
+        get() = intent.getStringExtra(EXTRA_MODE) == MODE_BROWSE
+
+    /** 调用方指定的标题 / 副标题；不传时按模式给默认文案 */
+    private fun titleText(): String =
+        intent.getStringExtra(EXTRA_TITLE)?.takeIf { it.isNotBlank() }
+            ?: when {
+                batchMode -> "导入全部学科作业"
+                homeworkMode -> "导入学习通作业"
+                browseMode -> "学习通"
+                gradeMode -> "导入成绩"
+                else -> "Embedded browser"
+            }
+
+    private fun subtitleText(): String =
+        intent.getStringExtra(EXTRA_SUBTITLE)?.takeIf { it.isNotBlank() }
+            ?: when {
+                batchMode -> "自动逐门读取学习通作业 · 只存提醒"
+                homeworkMode -> "登录学习通 → 打开作业列表 → 点导入"
+                browseMode -> "学习通页面 · 左上角返回"
+                gradeMode -> "登录教务系统 → 打开成绩查询页 → 点导入"
+                else -> "登录教务系统 → 打开课表页 → 点导入"
+            }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemePrefs.apply(this)
         super.onCreate(savedInstanceState)
         buildUi()
         registerBack()
+        if (batchMode) {
+            startBatch()
+            return
+        }
         val start = intent.getStringExtra(EXTRA_URL)
         if (start.isNullOrBlank()) loadHome() else load(start)
     }
@@ -102,7 +190,19 @@ class BrowserActivity : AppCompatActivity() {
         }
         stage.addView(status, FrameLayout.LayoutParams(MP, WC).apply { gravity = Gravity.CENTER })
 
-        root.addView(buildBottomBar(), LinearLayout.LayoutParams(MP, WC))
+        // 加载中遮罩：白 WebView 的首帧跟「白屏」长得一模一样，不给一句话分不清是在加载还是挂了。
+        // 学习通登录页 25KB + 7 个外部 CSS，慢网络下首屏能空两三秒。
+        loadingText = TextView(this).apply {
+            text = "正在打开页面…"
+            textSize = 13f
+            gravity = Gravity.CENTER
+            setTextColor(Pal.ink4(this@BrowserActivity))
+            visibility = View.VISIBLE
+        }
+        stage.addView(loadingText, FrameLayout.LayoutParams(MP, WC).apply { gravity = Gravity.CENTER })
+
+        // 只读浏览模式（从作业清单点进来作答）：没有导入条，整页就只有浏览器
+        if (!browseMode) root.addView(buildBottomBar(), LinearLayout.LayoutParams(MP, WC))
 
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -147,18 +247,14 @@ class BrowserActivity : AppCompatActivity() {
             orientation = LinearLayout.VERTICAL
             setPadding(sdpI(12f), 0, 0, 0)
             addView(TextView(this@BrowserActivity).apply {
-                text = if (gradeMode) "导入成绩" else "Embedded browser"
+                text = titleText()
                 textSize = 19f
                 typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
                 setTextColor(Pal.ink(this@BrowserActivity))
                 includeFontPadding = false
             })
             addView(TextView(this@BrowserActivity).apply {
-                text = if (gradeMode) {
-                    "登录教务系统 → 打开成绩查询页 → 点导入"
-                } else {
-                    "登录教务系统 → 打开课表页 → 点导入"
-                }
+                text = subtitleText()
                 textSize = 11f
                 setTextColor(Pal.ink3(this@BrowserActivity))
                 setPadding(0, sdpI(4f), 0, 0)
@@ -229,11 +325,16 @@ class BrowserActivity : AppCompatActivity() {
             setPadding(sdpI(16f), sdpI(10f), sdpI(16f), sdpI(12f))
         }
 
+        // 作业模式的快捷入口：学习通登录页 / 我的课程 / 首页各来一颗。
+        // 这三个域名之间来回 302，地址栏手敲太容易敲错，给快捷方式自己点。
+        if (homeworkMode || batchMode) box.addView(quickRow(), LinearLayout.LayoutParams(MP, WC))
+
         tip = TextView(this).apply {
-            text = if (gradeMode) {
-                "支持正方成绩查询页（学年 / 学期 / 课程 / 学分 / 成绩 / 绩点）"
-            } else {
-                "支持「课程名 / 教师 / 地点 / 周次」分行的课表页"
+            text = when {
+                batchMode -> "自动读「我的课程」→ 逐门进「作业」→ 合并到作业清单"
+                homeworkMode -> "支持学习通作业列表（标题 / 截止时间 / 状态 / 作业链接）"
+                gradeMode -> "支持正方成绩查询页（学年 / 学期 / 课程 / 学分 / 成绩 / 绩点）"
+                else -> "支持「课程名 / 教师 / 地点 / 周次」分行的课表页"
             }
             textSize = 11f
             setTextColor(Pal.ink4(this@BrowserActivity))
@@ -243,18 +344,53 @@ class BrowserActivity : AppCompatActivity() {
         box.addView(tip, LinearLayout.LayoutParams(MP, WC))
 
         importBtn = TextView(this).apply {
-            text = if (gradeMode) "导入当前页成绩" else "导入当前页课表"
+            text = when {
+                batchMode -> "开始导入全部学科作业"
+                homeworkMode -> "导入当前页作业"
+                gradeMode -> "导入当前页成绩"
+                else -> "导入当前页课表"
+            }
             textSize = 15f
             gravity = Gravity.CENTER
             setTextColor(Pal.onInk(this@BrowserActivity))
             background = Ui.rounded(this@BrowserActivity, Pal.ink(this@BrowserActivity), 14f)
             setPadding(0, sdpI(14f), 0, sdpI(14f))
             isClickable = true
-            setOnClickListener { importFromPage() }
+            setOnClickListener { if (batchMode || batchStage != BatchStage.NONE) toggleBatch() else importFromPage() }
             pressFeedback(0.98f)
         }
         box.addView(importBtn, LinearLayout.LayoutParams(MP, WC))
         return box
+    }
+
+    /** 作业模式的三个快捷入口，点一下直接 load，失败也不影响地址栏继续手输 */
+    private fun quickRow(): View {
+        val row = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, sdpI(10f))
+        }
+        listOf(
+            "学习通登录页" to CHAOXING_LOGIN,
+            "我的课程" to CHAOXING_COURSES,
+            "门户首页" to CHAOXING_HOME,
+        ).forEachIndexed { i, (label, url) ->
+            row.addView(TextView(this).apply {
+                text = label
+                textSize = 11.5f
+                gravity = Gravity.CENTER
+                setTextColor(Pal.ink2(this@BrowserActivity))
+                background = Ui.rounded(
+                    this@BrowserActivity, Pal.card2(this@BrowserActivity), 9f,
+                    1f, Pal.line(this@BrowserActivity), withStroke = true,
+                )
+                setPadding(sdpI(10f), sdpI(6f), sdpI(10f), sdpI(6f))
+                isClickable = true
+                pressFeedback(0.95f)
+                setOnClickListener { load(url) }
+            }, LinearLayout.LayoutParams(WC, WC).apply { if (i > 0) leftMargin = sdpI(8f) })
+        }
+        return row
     }
 
     // ------------------------------------------------------------ WebView
@@ -274,10 +410,12 @@ class BrowserActivity : AppCompatActivity() {
         s.userAgentString = s.userAgentString + " UniHub/1.0"
         s.javaScriptCanOpenWindowsAutomatically = false
         s.setSupportMultipleWindows(false)
-        // 网页跟随系统深浅色（API 29+ 才有这个开关）
+        // 第三方站点（学习通 / 教务系统）一律不让 WebView 自动反色：
+        // FORCE_DARK_AUTO 会把学习通登录页刷成「白底白字」，页面 DOM 有字、innerText 也有，
+        // 但整屏看起来就是白屏（用户报的「打不开」就是它）。本地 home 页自己按 ?dark= 处理深浅色。
         @Suppress("DEPRECATION")
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
-            s.forceDark = WebSettings.FORCE_DARK_AUTO
+            s.forceDark = WebSettings.FORCE_DARK_OFF
         }
 
         web.addJavascriptInterface(Bridge(), "UniHubBrowser")
@@ -303,11 +441,61 @@ class BrowserActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView?, url: String?, favicon: android.graphics.Bitmap?) {
                 status.visibility = View.GONE
+                if (::loadingText.isInitialized) {
+                    loadingText.text = "正在打开页面…"
+                    loadingText.visibility = View.VISIBLE
+                }
                 if (!url.isNullOrBlank()) syncAddress(url)
             }
 
             override fun onPageFinished(view: WebView?, url: String?) {
                 progress.visibility = View.GONE
+                if (::loadingText.isInitialized) loadingText.visibility = View.GONE
+                if (browseMode) return
+                if (batchMode || batchStage != BatchStage.NONE) {
+                    onBatchPageFinished(url)
+                    return
+                }
+                if (homeworkMode) {
+                    // 刚从课程外壳自动钻进内嵌作业页：这一页直接再抓一次，不用用户再点导入
+                    if (hwAutoPending) {
+                        hwAutoPending = false
+                        tip.text = "正在读取内嵌作业页…"
+                        importBtn.postDelayed({ if (homeworkMode) runExtract() }, 900L)
+                        return
+                    }
+                    // 学习通登录页正文只有「客服 登录 忘记密码…」约 66 字，
+                    // 按字数判空会把它误判成白屏。改成数输入框 / 密码框 + 文字量一起看。
+                    web.evaluateJavascript(
+                        "(function(){var i=document.querySelectorAll('input').length;" +
+                            "var t=((document.body&&document.body.innerText)||'').replace(/\\s+/g,'').length;" +
+                            "var p=document.querySelector('input[type=password]')?1:0;" +
+                            "return i+','+t+','+p;})()"
+                    ) { r ->
+                        val parts = r?.trim()?.trim('"')?.split(',') ?: emptyList()
+                        val inputs = parts.getOrNull(0)?.toIntOrNull() ?: 0
+                        val textLen = parts.getOrNull(1)?.toIntOrNull() ?: 0
+                        val hasPwd = parts.getOrNull(2) == "1"
+                        val blank = inputs == 0 && textLen < 30
+                        val here = web.url.orEmpty()
+                        if (blank && !(blankRetried && blankRetryUrl == here)) {
+                            blankRetried = true
+                            blankRetryUrl = here
+                            tip.text = "页面资源没加载出来，自动重载一次…"
+                            web.reload()
+                            return@evaluateJavascript
+                        }
+                        tip.text = when {
+                            hasPwd || inputs > 0 ->
+                                "已到学习通登录页：登录后进「我的课程」→ 课程 → 作业列表，再点导入"
+                            blank ->
+                                "这页的样式没加载：点上面「我的课程」换个入口；" +
+                                    "仍然空白就换网络（校园网 / 流量）后再试"
+                            else -> "页面已就绪，点下方导入当前页作业"
+                        }
+                    }
+                    return
+                }
                 // 页面里没有表格时把按钮按下去也没用，提前给个提示
                 web.evaluateJavascript("(function(){return document.getElementsByTagName('table').length})()") { count ->
                     val n = count?.trim()?.toIntOrNull() ?: 0
@@ -322,6 +510,25 @@ class BrowserActivity : AppCompatActivity() {
             override fun onReceivedError(view: WebView?, request: WebResourceRequest?, error: android.webkit.WebResourceError?) {
                 if (request?.isForMainFrame == true) {
                     status.text = "页面打不开：${error?.description ?: "网络异常"}\n检查网址或校园网连接后重试"
+                    status.visibility = View.VISIBLE
+                }
+            }
+
+            /**
+             * 证书校验失败：学习通 / 部分校园站点的证书链在国产 ROM 的 WebView 里经常不被信任
+             * （缺中间证书），表现为整页空白但 onPageFinished 照常回调。
+             * 只对 chaoxing.com / chaoxing.cn 放行，其它域名照常拦下并给提示。
+             */
+            override fun onReceivedSslError(
+                view: WebView?, handler: android.webkit.SslErrorHandler?, error: android.net.http.SslError?
+            ) {
+                val host = error?.url?.let { Uri.parse(it).host }.orEmpty()
+                val campus = host.endsWith("chaoxing.com") || host.endsWith("chaoxing.cn")
+                if (campus) {
+                    handler?.proceed()
+                } else {
+                    handler?.cancel()
+                    status.text = "证书校验失败：$host\n换网络或改用系统浏览器打开"
                     status.visibility = View.VISIBLE
                 }
             }
@@ -360,11 +567,40 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun load(url: String) {
+        if (!batchMode) {
+            // 手动导航（地址栏 / 快捷入口）算新的一轮，清掉上一轮的自动钻进记录
+            hwHop = 0
+            hwVisited.clear()
+            hwAutoPending = false
+            hwClickedTab = false
+        }
+        navigate(url)
+    }
+
+    /** 只做导航本身：不清自动钻进记录（自动跳内嵌页时用） */
+    private fun navigate(url: String) {
         status.visibility = View.GONE
+        // 换了一个地址就允许再自愈一次；同一地址只重载一回
+        if (url != blankRetryUrl) blankRetried = false
+        // 第三方页面都是浅底：深色模式下如果先给黑底，白页加载完会闪一下黑再变白
+        web.setBackgroundColor(if (url.startsWith("http")) Color.WHITE else (if (dark) 0xFF0D0F13.toInt() else Color.WHITE))
         web.loadUrl(url)
     }
 
     private fun loadHome() {
+        if (browseMode) {
+            load(CHAOXING_HOME)
+            return
+        }
+        if (batchMode) {
+            load(CHAOXING_COURSES)
+            return
+        }
+        if (homeworkMode) {
+            // 作业模式没有本地首页：直接开学习通，用户自己登录进课程作业列表
+            load(CHAOXING_HOME)
+            return
+        }
         val suffix = if (dark) "?dark=1" else "?dark=0"
         val page = if (gradeMode) "grade_home.html" else "browser_home.html"
         web.loadUrl("file:///android_asset/$page$suffix")
@@ -411,12 +647,15 @@ class BrowserActivity : AppCompatActivity() {
         importing = true
         importBtn.isEnabled = false
         importBtn.alpha = 0.6f
-        importBtn.text = if (attempt == 0) {
-            "正在读取页面…"
-        } else {
-            "表格还空着，第 $attempt/$retryLimit 次重试…"
+        importBtn.text = when {
+            attempt == 0 -> "正在读取页面…"
+            else -> "页面还是空的，第 $attempt/$retryLimit 次重试…"
         }
-        val script = if (gradeMode) GRADE_EXTRACT_JS else EXTRACT_JS
+        val script = when {
+            homeworkMode -> HOMEWORK_EXTRACT_JS
+            gradeMode -> GRADE_EXTRACT_JS
+            else -> EXTRACT_JS
+        }
         web.evaluateJavascript(script) { result -> handleExtract(result) }
     }
 
@@ -430,6 +669,7 @@ class BrowserActivity : AppCompatActivity() {
      * 各再抓一次，三次都是空才认输。
      */
     private fun handleExtract(result: String?) {
+        if (homeworkMode) { handleHomeworkExtract(result); return }
         if (gradeMode) { handleGradeExtract(result); return }
         val courses = runCatching { TimetableParser.parse(result ?: "") }.getOrElse { emptyList() }
         if (courses.isNotEmpty()) {
@@ -514,8 +754,107 @@ class BrowserActivity : AppCompatActivity() {
         showGradeDiagnostics(report)
     }
 
+    /**
+     * 作业模式：抓到条目就落库并回作业页；一条都没抓到但页面里有候选块时退避重抓
+     * （学习通作业列表是异步拉接口填进去的，进页面立刻抓常常只有骨架）。
+     */
+    private fun handleHomeworkExtract(result: String?) {
+        val raw = result ?: ""
+        val report = runCatching { HomeworkParser.inspect(raw) }.getOrNull()
+        if (report != null && report.items.isNotEmpty()) {
+            importing = false
+            HomeworkStore.save(this, report.items, web.url.orEmpty())
+            importBtn.text = "已导入 ${report.items.size} 条作业"
+            importBtn.alpha = 1f
+            tip.text = "正在返回作业清单…"
+            importBtn.postDelayed({
+                android.widget.Toast.makeText(this, "已导入 ${report.items.size} 条作业", android.widget.Toast.LENGTH_SHORT).show()
+                setResult(RESULT_OK)
+                finish()
+            }, 380)
+            return
+        }
+
+        // 「我的课程」页：识别到多门课程时直接问要不要自动逐门导入作业
+        if (report != null && report.courseCards >= 2 && batchStage == BatchStage.NONE) {
+            importing = false
+            importBtn.isEnabled = true
+            importBtn.alpha = 1f
+            importBtn.text = "导入当前页作业"
+            tip.text = "当前是「我的课程」：识别到 ${report.courseCards} 门课，可自动逐门导入作业"
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("导入全部学科作业")
+                .setMessage("当前页是「我的课程」，识别到 ${report.courseCards} 门课程。\n自动逐门进入每门课的「作业」界面并导入？")
+                .setPositiveButton("开始导入") { _, _ -> startBatch() }
+                .setNegativeButton("先不用", null)
+                .show()
+            return
+        }
+
+        /*
+         * 当前页只是课程外壳（顶部导航「任务/章节/作业…」+ 内嵌 iframe，自己一个字都没有）时，
+         * 自动打开页面里的「作业」入口，或钻进第一个内容 frame，再抓一次。
+         * 用 hwVisited + HW_MAX_HOPS 防止在几个 frame 之间来回打转。
+         */
+        // 课程外壳页（左边有 章节 / 讨论 / 考试… 那一列）：先点侧栏「作业」进入作业界面
+        if (report != null && report.hasWorkTab && !hwClickedTab) {
+            hwClickedTab = true
+            attempt = 0
+            retryLimit = HW_MAX_ATTEMPTS
+            importBtn.text = "正在打开作业页面…"
+            tip.text = "当前页是课程外壳，点开「作业」入口…"
+            web.evaluateJavascript(CLICK_WORK_TAB_JS) { r ->
+                val res = decodeJsString(r)
+                tip.text = if (res.startsWith("clicked")) "已点开「作业」，正在读取作业列表…"
+                else "正在读取页面…"
+                importBtn.postDelayed({ if (homeworkMode) runExtract() }, 1800L)
+            }
+            return
+        }
+
+        val here = normalizedUrl(web.url.orEmpty())
+        val candidate = homeworkCandidates(report, here)
+            .firstOrNull { !hwVisited.contains(normalizedUrl(it)) }
+        if (candidate != null && hwHop < HW_MAX_HOPS) {
+            hwHop++
+            hwVisited.add(normalizedUrl(candidate))
+            attempt = 0
+            retryLimit = HW_MAX_ATTEMPTS
+            hwAutoPending = true
+            importBtn.text = "正在打开作业页…"
+            tip.text = "当前页是课程外壳，自动打开内嵌作业入口…（第 $hwHop/$HW_MAX_HOPS 次）"
+            navigate(candidate)
+            return
+        }
+
+        val canRetry = report != null && attempt < HW_MAX_ATTEMPTS &&
+            (report.blocks == 0 || report.error == "noitems")
+        if (canRetry) {
+            attempt++
+            retryLimit = HW_MAX_ATTEMPTS
+            importBtn.postDelayed({ runExtract() }, minOf(800L * attempt, 1600L))
+            return
+        }
+
+        importing = false
+        importBtn.isEnabled = true
+        importBtn.alpha = 1f
+        importBtn.text = "导入当前页作业"
+        tip.text = when {
+            report == null -> "页面数据读不懂，点这行看诊断"
+            report.blocks == 0 -> "没找到作业条目：先登录学习通，进到课程里的「作业」列表页再导入"
+            else -> "读到 ${report.blocks} 个候选块但没识别出作业，点这行看诊断"
+        }
+        tip.setOnClickListener { showTextDiagnostics("作业诊断", report?.detail ?: "没有拿到页面数据") }
+        showTextDiagnostics("作业诊断", report?.detail ?: "没有拿到页面数据")
+    }
+
     private fun showGradeDiagnostics(report: GradeParser.Report?) {
-        val body = report?.detail ?: "没有拿到页面数据"
+        showTextDiagnostics("成绩诊断", report?.detail ?: "没有拿到页面数据")
+    }
+
+    /** 诊断弹层：正文可选中，一键复制发回来定位（成绩 / 作业共用） */
+    private fun showTextDiagnostics(title: String, body: String) {
         val box = android.widget.ScrollView(this).apply {
             setPadding(sdpI(18f), sdpI(8f), sdpI(18f), sdpI(8f))
             addView(TextView(this@BrowserActivity).apply {
@@ -528,11 +867,11 @@ class BrowserActivity : AppCompatActivity() {
             })
         }
         androidx.appcompat.app.AlertDialog.Builder(this)
-            .setTitle("成绩诊断")
+            .setTitle(title)
             .setView(box)
             .setPositiveButton("复制") { _, _ ->
                 val cm = getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("grade-diag", body))
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("unihub-diag", body))
                 android.widget.Toast.makeText(this, "已复制诊断信息", android.widget.Toast.LENGTH_SHORT).show()
             }
             .setNegativeButton("关闭", null)
@@ -581,6 +920,359 @@ class BrowserActivity : AppCompatActivity() {
             .show()
     }
 
+    // ------------------------------------------------------------ 作业：内嵌页识别 + 全部学科批量导入
+
+    private val workUrlHint = Regex(
+        "(worklist|dowork|stuwork|homework|assignment|/work[/?&]|作业)",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun normalizedUrl(url: String): String = url.trim().trimEnd('#').lowercase()
+
+    private fun isChaoxingUrl(url: String): Boolean {
+        val u = url.lowercase()
+        if (!u.startsWith("http://") && !u.startsWith("https://")) return false
+        return u.contains("chaoxing.com") || u.contains("chaoxing.cn")
+    }
+
+    /** 可以当内容页打开的 chaoxing 地址：排除登录 / 静态资源 / 验证码这类壳外页面 */
+    private fun isChaoxingContentUrl(url: String): Boolean {
+        if (!isChaoxingUrl(url)) return false
+        val u = url.lowercase()
+        if (u.contains("passport") || u.contains("/login") || u.contains("captcha") ||
+            u.contains("/static") || u.contains("sso.") || u.contains("mooc1-api")
+        ) return false
+        return true
+    }
+
+    /**
+     * 从诊断里挑「下一步该打开的作业入口」：导航里的「作业」链接优先，
+     * 其次像作业列表的 frame，最后才是任意内容 frame。
+     */
+    private fun homeworkCandidates(report: HomeworkParser.Report?, current: String): List<String> {
+        if (report == null) return emptyList()
+        val out = ArrayList<String>()
+        out.addAll(report.navWorkUrls)
+        out.addAll(report.frames.filter { workUrlHint.containsMatchIn(it) })
+        out.addAll(report.frames)
+        val cur = normalizedUrl(current)
+        return out
+            .map { it.trim() }
+            .filter { it.startsWith("http") && isChaoxingContentUrl(it) && normalizedUrl(it) != cur }
+            .distinctBy { normalizedUrl(it) }
+    }
+
+    private fun toggleBatch() {
+        if (batchStage == BatchStage.NONE) startBatch() else stopBatch()
+    }
+
+    private fun startBatch() {
+        batchCourses.clear()
+        batchCollected.clear()
+        batchFailed.clear()
+        batchVisited.clear()
+        batchIndex = -1
+        batchHops = 0
+        batchCoursesTries = 0
+        batchPageTries = 0
+        batchCourseFrames.clear()
+        batchCourseFrameHops = 0
+        batchClickedTab = false
+        batchCourseHandled = false
+        batchWorkUrl = ""
+        batchFallbackCount = 0
+        hwAutoPending = false
+        hwClickedTab = false
+        importBtn.removeCallbacks(batchCoursesTask)
+        importBtn.removeCallbacks(batchPageTask)
+        batchSeq++
+        batchStage = BatchStage.COURSES
+        importing = true
+        importBtn.isEnabled = true
+        importBtn.alpha = 1f
+        importBtn.text = "停止并保存已导入的"
+        tip.setOnClickListener(null)
+        tip.isClickable = false
+        tip.text = "正在打开「我的课程」…"
+        loadBatchUrl(CHAOXING_COURSES)
+    }
+
+    private fun stopBatch() {
+        if (batchStage == BatchStage.NONE) return
+        batchStage = BatchStage.NONE
+        batchSeq++
+        importBtn.removeCallbacks(batchCoursesTask)
+        importBtn.removeCallbacks(batchPageTask)
+        importing = false
+        importBtn.isEnabled = true
+        importBtn.alpha = 1f
+        importBtn.text = if (batchMode) "重新导入全部学科" else "导入当前页作业"
+        val n = batchCollected.size
+        if (n > 0) HomeworkStore.merge(this, batchCollected, "全部学科批量导入")
+        tip.text = if (n > 0) "已停止：保存了 $n 条作业（已读到第 ${(batchIndex + 1).coerceIn(1, batchCourses.size.coerceAtLeast(1))} 门）"
+        else "已停止：还没抓到作业"
+        if (n > 0) setResult(RESULT_OK)
+    }
+
+    private fun loadBatchUrl(url: String) {
+        batchPageTries = 0
+        batchSeq++
+        importBtn.removeCallbacks(batchPageTask)
+        status.visibility = View.GONE
+        if (url != blankRetryUrl) blankRetried = false
+        web.setBackgroundColor(Color.WHITE)
+        web.loadUrl(url)
+        if (::loadingText.isInitialized) {
+            loadingText.text = "正在打开页面…"
+            loadingText.visibility = View.VISIBLE
+        }
+    }
+
+    private fun onBatchPageFinished(url: String?) {
+        progress.visibility = View.GONE
+        if (::loadingText.isInitialized) loadingText.visibility = View.GONE
+        when (batchStage) {
+            BatchStage.COURSES -> {
+                importBtn.removeCallbacks(batchCoursesTask)
+                importBtn.postDelayed(batchCoursesTask, 1600L)
+            }
+            BatchStage.PAGE -> {
+                importBtn.removeCallbacks(batchPageTask)
+                importBtn.postDelayed(batchPageTask, 1500L)
+            }
+            BatchStage.NONE -> Unit
+        }
+    }
+
+    /** evaluateJavascript 回包是 JSON 字符串字面量，先解成普通字符串 */
+    private fun decodeJsString(raw: String?): String {
+        val t = raw?.trim().orEmpty()
+        if (t.length >= 2 && t.startsWith("\"") && t.endsWith("\"")) {
+            return runCatching { org.json.JSONTokener(t).nextValue() as? String ?: t }.getOrDefault(t)
+        }
+        return t
+    }
+
+    /** 第 1 步：从「我的课程」枚举课程卡片 */
+    private fun batchReadCourses() {
+        if (batchStage != BatchStage.COURSES) return
+        val seq = batchSeq
+        web.evaluateJavascript(COURSE_LIST_EXTRACT_JS) { raw ->
+            if (seq != batchSeq || batchStage != BatchStage.COURSES) return@evaluateJavascript
+            val text = decodeJsString(raw)
+            val obj = runCatching { org.json.JSONObject(text) }.getOrNull()
+            val list = ArrayList<BatchCourse>()
+            val arr = obj?.optJSONArray("courses")
+            if (arr != null) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    val u = o.optString("url").trim()
+                    val n = o.optString("name").trim().ifBlank { "课程 ${list.size + 1}" }
+                    if (!u.startsWith("http")) continue
+                    if (list.any { it.url == u }) continue
+                    list.add(BatchCourse(n, u))
+                }
+            }
+            if (list.isEmpty()) {
+                // 「我的课程」本身可能也是外壳页：课程列表在内嵌 frame 里，自动钻进去
+                val frameList = ArrayList<String>()
+                obj?.optJSONArray("frames")?.let { fa ->
+                    for (i in 0 until fa.length()) {
+                        val u = fa.optString(i).trim()
+                        if (u.isNotEmpty()) frameList.add(u)
+                    }
+                }
+                val here = normalizedUrl(web.url.orEmpty())
+                val frame = frameList.firstOrNull {
+                    it.startsWith("http") && isChaoxingContentUrl(it) &&
+                        normalizedUrl(it) != here && !batchCourseFrames.contains(normalizedUrl(it))
+                }
+                if (frame != null && batchCourseFrameHops < 2) {
+                    batchCourseFrameHops++
+                    batchCourseFrames.add(normalizedUrl(frame))
+                    tip.text = "「我的课程」内容在内嵌页里，自动打开…（第 $batchCourseFrameHops/2 次）"
+                    loadBatchUrl(frame)
+                    return@evaluateJavascript
+                }
+                batchCoursesTries++
+                if (batchCoursesTries <= 3) {
+                    tip.text = "「我的课程」还没渲染出课程，第 $batchCoursesTries/3 次重试…"
+                    importBtn.removeCallbacks(batchCoursesTask)
+                    importBtn.postDelayed(batchCoursesTask, 1500L)
+                    return@evaluateJavascript
+                }
+                val diag = buildString {
+                    append("courses = 0\n")
+                    obj?.optJSONObject("diag")?.let { d ->
+                        for (k in d.keys()) append(k).append(" = ").append(d.opt(k)).append('\n')
+                    }
+                    val fr = obj?.optJSONArray("frames")
+                    if (fr != null && fr.length() > 0) {
+                        append("\n内嵌 frame：\n")
+                        for (i in 0 until minOf(fr.length(), 8)) append("· ").append(fr.optString(i)).append('\n')
+                    }
+                    val hrefs = obj?.optJSONArray("hrefs")
+                    if (hrefs != null && hrefs.length() > 0) {
+                        append("\n页面里部分链接：\n")
+                        for (i in 0 until minOf(hrefs.length(), 12)) append("· ").append(hrefs.optString(i)).append('\n')
+                    }
+                    val pt = obj?.optString("pageText").orEmpty()
+                    if (pt.isNotBlank()) append("\n页面文字（前 600 字）：\n").append(pt)
+                }
+                finishBatch("没在「我的课程」里识别到课程卡片：确认已登录且有课程，或改用单页导入", diag)
+                return@evaluateJavascript
+            }
+            batchCourses.addAll(list)
+            batchIndex = -1
+            startNextCourse()
+        }
+    }
+
+    /** 逐门课程：打开课程页 → 找「作业」入口/内嵌 frame → 抓条目 → 下一门 */
+    private fun startNextCourse() {
+        if (batchStage == BatchStage.NONE) return
+        batchIndex++
+        batchHops = 0
+        batchVisited.clear()
+        batchClickedTab = false
+        batchCourseHandled = false
+        batchWorkUrl = ""
+        if (batchIndex >= batchCourses.size) {
+            finishBatch(null)
+            return
+        }
+        val c = batchCourses[batchIndex]
+        batchVisited.add(normalizedUrl(c.url))
+        tip.text = "第 ${batchIndex + 1}/${batchCourses.size} 门：${c.name} · 正在打开课程页…"
+        loadBatchUrl(c.url)
+    }
+
+    private fun batchInspectPage() {
+        if (batchStage != BatchStage.PAGE || batchCourseHandled) return
+        val seq = batchSeq
+        web.evaluateJavascript(HOMEWORK_EXTRACT_JS) { raw ->
+            if (seq != batchSeq || batchStage != BatchStage.PAGE || batchCourseHandled) return@evaluateJavascript
+            val report = runCatching { HomeworkParser.inspect(raw ?: "") }.getOrNull()
+            val course = batchCourses.getOrNull(batchIndex)
+            val name = course?.name.orEmpty()
+            val prefix = "第 ${batchIndex + 1}/${batchCourses.size} 门：$name"
+
+            // 1) 当前页已经是作业列表：直接把条目记到这个课程名下
+            if (report != null && report.items.isNotEmpty()) {
+                batchWorkUrl = web.url.orEmpty()
+                report.items.forEach { h ->
+                    batchCollected.add(if (h.course.isBlank()) h.copy(course = name) else h)
+                }
+                batchCourseHandled = true
+                tip.text = "$prefix · 抓到 ${report.items.size} 条"
+                importBtn.removeCallbacks(batchPageTask)
+                importBtn.postDelayed({ startNextCourse() }, 450L)
+                return@evaluateJavascript
+            }
+
+            // 2) 课程外壳页（左边 章节/讨论/考试/资料 + 作业）：点侧栏「作业」进入作业界面
+            if (report != null && report.hasWorkTab && !batchClickedTab) {
+                batchClickedTab = true
+                web.evaluateJavascript(CLICK_WORK_TAB_JS) { r ->
+                    val res = decodeJsString(r)
+                    if (seq == batchSeq && batchStage == BatchStage.PAGE && !batchCourseHandled) {
+                        tip.text = if (res.startsWith("clicked")) "$prefix · 已点开「作业」，读取中…"
+                        else "$prefix · 正在查找作业入口…"
+                        importBtn.removeCallbacks(batchPageTask)
+                        importBtn.postDelayed(batchPageTask, 1800L)
+                    }
+                }
+                return@evaluateJavascript
+            }
+
+            // 3) 页面里有直接可用的「作业」入口链接 / 内嵌 frame：打开它
+            val here = normalizedUrl(web.url.orEmpty())
+            val candidate = homeworkCandidates(report, here)
+                .firstOrNull { !batchVisited.contains(normalizedUrl(it)) }
+            if (candidate != null && batchHops < BATCH_MAX_HOPS) {
+                batchHops++
+                batchVisited.add(normalizedUrl(candidate))
+                batchWorkUrl = candidate
+                tip.text = "$prefix · 进入作业界面…"
+                loadBatchUrl(candidate)
+                return@evaluateJavascript
+            }
+
+            // 4) 页面可能还在异步渲染：同一页再等两次
+            if (batchPageTries < 2) {
+                batchPageTries++
+                tip.text = "$prefix · 等作业列表加载（$batchPageTries/2）…"
+                importBtn.removeCallbacks(batchPageTask)
+                importBtn.postDelayed(batchPageTask, 1300L)
+                return@evaluateJavascript
+            }
+
+            // 5) 结算：没解析出条目就把「作业界面」存成一条课程入口，点击直接进作业界面
+            batchCourseHandled = true
+            val finalUrl = web.url.orEmpty()
+            if (batchWorkUrl.isBlank() && workUrlHint.containsMatchIn(finalUrl)) batchWorkUrl = finalUrl
+            if (batchWorkUrl.isNotBlank()) {
+                batchFallbackCount++
+                batchCollected.add(
+                    HomeworkStore.Homework(
+                        course = name.ifBlank { "课程 ${batchIndex + 1}" },
+                        title = "",
+                        dueAt = 0L,
+                        status = "",
+                        url = batchWorkUrl,
+                    )
+                )
+                tip.text = "$prefix · 没解析出作业条目，已存作业界面入口"
+            } else {
+                batchFailed.add(if (name.isBlank()) "第 ${batchIndex + 1} 门" else name)
+                tip.text = "$prefix · 没找到作业界面，跳过"
+            }
+            importBtn.removeCallbacks(batchPageTask)
+            importBtn.postDelayed({ startNextCourse() }, 450L)
+        }
+    }
+
+    private fun finishBatch(problem: String?, diag: String = "") {
+        val wasRunning = batchStage != BatchStage.NONE
+        batchStage = BatchStage.NONE
+        batchSeq++
+        importBtn.removeCallbacks(batchCoursesTask)
+        importBtn.removeCallbacks(batchPageTask)
+        importing = false
+        importBtn.isEnabled = true
+        importBtn.alpha = 1f
+        importBtn.text = if (batchMode) "重新导入全部学科" else "导入当前页作业"
+        val total = batchCollected.size
+        val merged = if (total > 0) HomeworkStore.merge(this, batchCollected, "全部学科批量导入")
+        else HomeworkStore.load(this)
+        val summary = if (problem != null) problem else buildString {
+            append("抓完 ${batchCourses.size} 门课程：")
+            append("共写入 $total 条作业")
+            if (batchFallbackCount > 0) append("（其中 $batchFallbackCount 门只存了作业界面入口）")
+            if (batchFailed.isNotEmpty()) {
+                append("，${batchFailed.size} 门没找到作业（")
+                append(batchFailed.take(4).joinToString("、"))
+                if (batchFailed.size > 4) append("…")
+                append("）")
+            }
+            append("。本机现有 ${merged.size} 条作业。")
+        }
+        tip.text = summary
+        if (diag.isNotBlank()) {
+            tip.isClickable = true
+            tip.setOnClickListener { showTextDiagnostics("批量导入诊断", diag) }
+        }
+        if (total > 0) setResult(RESULT_OK)
+        if (wasRunning || problem != null) {
+            androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("全部学科导入")
+                .setMessage(summary)
+                .setPositiveButton("完成") { _, _ -> finish() }
+                .setNegativeButton("留在此页", null)
+                .show()
+        }
+    }
+
     // ------------------------------------------------------------ 其它
 
     private fun registerBack() {
@@ -592,6 +1284,11 @@ class BrowserActivity : AppCompatActivity() {
     }
 
     private fun goBackOrFinish() {
+        if (batchStage != BatchStage.NONE) {
+            stopBatch()
+            finish()
+            return
+        }
         if (web.canGoBack()) web.goBack() else finish()
     }
 
@@ -620,10 +1317,613 @@ class BrowserActivity : AppCompatActivity() {
     companion object {
         const val EXTRA_URL = "extra_url"
 
-        /** 导入模式：缺省为课表；传 MODE_GRADE 抓成绩表 */
+        /** 调用方覆盖顶栏标题 / 副标题（作业插件跳转作答、成绩页复用同一套浏览器时用） */
+        const val EXTRA_TITLE = "extra_title"
+        const val EXTRA_SUBTITLE = "extra_subtitle"
+
+        /** 导入模式：缺省为课表；传 MODE_GRADE 抓成绩表，传 MODE_HOMEWORK 抓学习通作业 */
         const val EXTRA_MODE = "import_mode"
         const val MODE_TIMETABLE = "timetable"
         const val MODE_GRADE = "grade"
+        const val MODE_HOMEWORK = "homework"
+        /** 只读浏览：作业清单点进作答 / 作业界面，不显示导入条 */
+        const val MODE_BROWSE = "browse"
+        /** 全部学科批量导入：自动读「我的课程」→ 逐门进「作业」→ 合并到清单 */
+        const val MODE_HOMEWORK_ALL = "homework_all"
+
+        /** 学习通首页（未登录时就是登录页） */
+        private const val CHAOXING_HOME = "https://i.chaoxing.com"
+
+        /** 学习通账号密码 / 验证码登录页（带 refer，登完回课程页） */
+        private const val CHAOXING_LOGIN =
+            "https://passport2.chaoxing.com/login?fid=&refer=https%3A%2F%2Fmooc1.chaoxing.com%2Fvisit%2Finteraction"
+
+        /** 我的课程：登录后进课程 → 作业列表 */
+        private const val CHAOXING_COURSES = "https://mooc1.chaoxing.com/visit/interaction"
+
+        /** 作业列表异步填充，没扫到条目时最多再抓几次 */
+        private const val HW_MAX_ATTEMPTS = 5
+
+        /** 当前页是课程外壳时，最多自动钻进几层「作业」入口 / frame */
+        private const val HW_MAX_HOPS = 3
+
+        /** 批量导入每门课最多自动钻进几层 */
+        private const val BATCH_MAX_HOPS = 4
+
+        /**
+         * 学习通作业列表抽取 v3。页面实证：课程页左侧「作业」tab 选中时，
+         * 右侧作业行 = 蓝色「作业」图标 + 标题 + 未交/已交 + 提交时间：2026-... + 智能分析。
+         * 只认带作业链接或作业状态词的行，课程卡片 / 导航 / 「课程已结束」一律不收；
+         * 附带 `workTab` / `courseCards` 诊断，便于区分「课程外壳」和「我的课程」。
+         */
+        private const val HOMEWORK_EXTRACT_JS = """
+(function(){
+  // ---- 作业列表抽取 v3 ----
+  // 只认「像作业的行」：要么带作业链接（dowork/worklist 等），要么带作业状态词（未完成/已完成/未交/待批阅…），
+  // 课程卡片 / 导航壳 /「课程已结束」这类文案一律丢掉，避免把「我的课程」页和课程外壳页当作业存下来。
+  function clean(s){return (s==null?'':String(s)).replace(/\u00a0/g,' ').replace(/\s+/g,' ').trim();}
+  function abs(h){
+    if(!h) return '';
+    h=String(h).trim();
+    if(/^(javascript|mailto|tel|data|blob):/i.test(h)) return '';
+    if(h.indexOf('//')===0) h=location.protocol+h;
+    try{return new URL(h, location.href).href;}catch(e){return '';}
+  }
+  function textOf(el){
+    if(!el) return '';
+    var t=clean(el.innerText);
+    if(t) return t;
+    return clean(el.textContent);
+  }
+  var roots=[], frameUrls=[], shadows=0, seenDocs=[], seenFrames=[];
+  function collect(root, depth){
+    if(!root || seenDocs.indexOf(root)>=0 || depth>3) return;
+    seenDocs.push(root);
+    if(root.querySelectorAll) roots.push(root);
+    var q;
+    try{q=root.querySelectorAll('*');}catch(e){q=[];}
+    for(var i=0;i<q.length;i++){
+      var el=q[i];
+      var sr=null;
+      try{sr=el.shadowRoot;}catch(e){}
+      if(sr){shadows++;collect(sr,depth);}
+      var tag=(el.tagName||'').toLowerCase();
+      if(tag==='iframe'||tag==='frame'){
+        var src=abs(el.getAttribute('src'));
+        var live='';
+        try{
+          var w=el.contentWindow;
+          if(w && w.location && w.location.href) live=w.location.href;
+        }catch(e){}
+        var fu=abs(src||live);
+        if(fu && fu.indexOf('about:blank')!==0 && seenFrames.indexOf(fu)<0){
+          seenFrames.push(fu);
+          frameUrls.push(fu);
+        }
+        var d=null;
+        try{d=el.contentDocument||(el.contentWindow&&el.contentWindow.document);}catch(e){}
+        if(d) collect(d,depth+1);
+      }
+    }
+  }
+  collect(document,0);
+
+  var SELECTORS=['.work-item','.workItem','.work_item','.work-list li','.work_list li',
+    '.workList li','.work-list>div','.list-item','.listItem','.task-item','.taskItem',
+    '.homework-item','.homeworkItem','.workList>div','ul li','tr','dl','.item','.cell',
+    '.list-row','.listRow','.work-cell','.workCell'];
+  var LINK_HINT=/(dowork|stuwork|worklist|workId=|\/work\/|\/work\?|homework|assignment)/i;
+  var STATUS_WORDS=['未交','未提交','已完成','已提交','已交','待批阅','已批阅','待评分',
+    '已评分','待完成','未完成','未开始','进行中','已截止','已过期','待重做','待提交'];
+  var TIME_RE=/(\d{4}\s*[-/年.]\s*\d{1,2}\s*[-/月.]\s*\d{1,2}\s*日?(\s*\d{1,2}[:：]\d{2})?)|(\d{1,2}\s*[-/月.]\s*\d{1,2}\s*日?\s*\d{1,2}[:：]\d{2})|((剩余|还有|剩)\s*\d+\s*(天|小时|分钟)[^\u3002\uff1b;,]{0,12})/;
+  var JUNK_TITLES=['课程已结束','课程已开始','课程结束','已结束','已截止','已过期','全部',
+    '已完成','未完成','未交','已交','待批阅','已批阅','待评分','已评分','作业','考试',
+    '智能分析','查看','详情','进入课程','课程门户','任务','章节','讨论','资料'];
+  function isJunkTitle(t){
+    if(!t) return true;
+    if(JUNK_TITLES.indexOf(t)>=0) return true;
+    if(t.length<=2) return true;
+    if(t.indexOf('已结束')>=0 || t.indexOf('已截止')>=0) return true;
+    return false;
+  }
+  var seenEl=[], items=[], scanned=0, classHits=[], linkSamples=[];
+  function statusHits(t){
+    var n=0;
+    for(var i=0;i<STATUS_WORDS.length;i++){
+      var w=STATUS_WORDS[i];
+      var from=0;
+      while(t.indexOf(w, from)>=0){ n++; from+=w.length; if(n>2) return 3; }
+    }
+    return n;
+  }
+  function hasStatus(t){
+    for(var i=0;i<STATUS_WORDS.length;i++){ if(t.indexOf(STATUS_WORDS[i])>=0) return STATUS_WORDS[i]; }
+    return '';
+  }
+  function remember(cls){
+    if(classHits.length>=8) return;
+    var c=clean(cls).slice(0,48);
+    if(c && classHits.indexOf(c)<0) classHits.push(c);
+  }
+  function pickHref(el){
+    var as=el.querySelectorAll('a[href]');
+    var i,h;
+    for(i=0;i<as.length;i++){
+      h=abs(as[i].getAttribute('href'));
+      if(h && LINK_HINT.test(h)) return h;
+    }
+    var own=el.getAttribute&&(el.getAttribute('data-href')||el.getAttribute('data-url'));
+    if(own){
+      h=abs(own);
+      if(h && LINK_HINT.test(h)) return h;
+    }
+    return '';
+  }
+  function hasCourseLink(el){
+    var as;
+    try{as=el.querySelectorAll('a[href]');}catch(e){return false;}
+    for(var i=0;i<as.length;i++){
+      var h=abs(as[i].getAttribute('href'));
+      if(!h) continue;
+      if(/(\/mycourse\/|mycourse-ans|visit\/interaction|\/course\/)/i.test(h) && !LINK_HINT.test(h)) return true;
+    }
+    return false;
+  }
+  function pickTitle(el,href){
+    var as=el.querySelectorAll('a');
+    var i,t;
+    if(href){
+      for(i=0;i<as.length;i++){
+        if(abs(as[i].getAttribute('href'))===href){
+          t=textOf(as[i]);
+          if(t && t.length>=2 && !isJunkTitle(t)) return t;
+        }
+      }
+    }
+    var cs=el.querySelectorAll('.work-title,.workTitle,.work_title,.workName,.work_name,.taskTitle,.task-title,.title,.tit,.name,h3,h4,h5,strong,b');
+    for(i=0;i<cs.length;i++){
+      t=textOf(cs[i]);
+      if(t && t.length>=2 && !isJunkTitle(t)) return t;
+    }
+    var raw=textOf(el);
+    var lines=raw.split('\n');
+    var best='';
+    for(i=0;i<lines.length;i++){
+      var ln=clean(lines[i]);
+      if(ln.length<2 || isJunkTitle(ln)) continue;
+      if(TIME_RE.test(ln) && ln.length<12) continue;
+      var st=hasStatus(ln);
+      if(st && ln.length<=st.length+3) continue;
+      if(ln.length>best.length) best=ln;
+    }
+    return best;
+  }
+  function pickCourse(el){
+    var cs=el.querySelectorAll('.course,.course-name,.courseName,.kcmc,.kcname,.course_name');
+    for(var i=0;i<cs.length;i++){
+      var t=textOf(cs[i]);
+      if(t && t.length>=2 && t.length<=40) return t;
+    }
+    return '';
+  }
+  function addBlock(el, hrefIn){
+    if(!el || seenEl.indexOf(el)>=0) return;
+    seenEl.push(el);
+    scanned++;
+    var raw=textOf(el);
+    if(!raw || raw.length<4 || raw.length>800) return;
+    // 侧栏 / 顶栏导航（同时出现「错题集」「课程图谱」这种字样的块肯定不是一条作业）
+    if(raw.indexOf('课程图谱')>=0 || raw.indexOf('错题集')>=0) return;
+    var href=hrefIn || pickHref(el);
+    var isWork=!!href && LINK_HINT.test(href);
+    var status=hasStatus(raw);
+    if(!isWork && !status) return;
+    // 课程卡片：带课程页链接或封面图，且不是作业链接
+    if(!isWork && (hasCourseLink(el) || (el.querySelector && el.querySelector('img')))) return;
+    var title=pickTitle(el,href);
+    if(!title || isJunkTitle(title) || title.length>80) return;
+    var tm=TIME_RE.exec(raw);
+    var timeText=tm?clean(tm[0]):'';
+    remember(el.className);
+    items.push({title:title,course:pickCourse(el),time:timeText,status:status,href:href});
+  }
+
+  // A. 候选选择器
+  for(var si=0; si<SELECTORS.length; si++){
+    for(var ri=0; ri<roots.length; ri++){
+      var els;
+      try{els=roots[ri].querySelectorAll(SELECTORS[si]);}catch(e){continue;}
+      for(var e=0;e<els.length;e++) addBlock(els[e]);
+    }
+  }
+  // B. 作业链接兜底：以链接向上找一行
+  for(var ri2=0; ri2<roots.length; ri2++){
+    var as;
+    try{as=roots[ri2].querySelectorAll('a[href]');}catch(e){continue;}
+    for(var ai=0; ai<as.length; ai++){
+      var a=as[ai];
+      var h=abs(a.getAttribute('href'));
+      if(!h) continue;
+      var isWork=LINK_HINT.test(h);
+      if(isWork && linkSamples.length<14) linkSamples.push((textOf(a)||'-').slice(0,26)+' | '+h.slice(0,110));
+      if(!isWork) continue;
+      var row=a;
+      for(var up=0; up<6 && row.parentElement; up++){
+        row=row.parentElement;
+        var rt=clean(row.textContent||'');
+        if(rt.length>260) break;
+        if(rt.length>=10) break;
+      }
+      addBlock(row, h);
+    }
+  }
+  // 从状态词元素向上找「最小的一行」：文字长度 10~260，且去掉状态词/时间后还剩 ≥4 字的标题
+  function rowFrom(el){
+    var cur=el;
+    for(var k=0;k<7 && cur;k++){
+      var t=clean(cur.textContent||'');
+      if(t.length>260) return null;
+      if(t.length>=10){
+        var rest=t;
+        for(var si2=0; si2<STATUS_WORDS.length; si2++) rest=rest.split(STATUS_WORDS[si2]).join(' ');
+        rest=clean(rest.replace(TIME_RE,' '));
+        if(rest.length>=4) return cur;
+      }
+      cur=cur.parentElement;
+    }
+    return null;
+  }
+  // C. 状态词兜底：短状态文本向上找「只含这一个状态词」的那一行
+  for(var ri3=0; ri3<roots.length; ri3++){
+    var all;
+    try{all=roots[ri3].querySelectorAll('span,div,em,i,p,b,strong,td,li,a,label');}catch(e){continue;}
+    var lim3=Math.min(all.length, 3000);
+    for(var bi=0; bi<lim3; bi++){
+      var el2=all[bi];
+      var tc=clean(el2.textContent);
+      if(tc.length<2 || tc.length>8) continue;
+      if(!hasStatus(tc)) continue;
+      var row2=rowFrom(el2);
+      if(row2) addBlock(row2);
+    }
+  }
+  // D. 重复行结构兜底：同一父节点下 ≥2 个兄弟都带状态词 → 每个兄弟当成一行
+  for(var ri4=0; ri4<roots.length; ri4++){
+    var boxes;
+    try{boxes=roots[ri4].querySelectorAll('div,ul,ol,tbody');}catch(e){continue;}
+    var lim4=Math.min(boxes.length, 1200);
+    for(var x=0; x<lim4; x++){
+      var box=boxes[x];
+      if(!box.children || box.children.length<2 || box.children.length>80) continue;
+      var hits=0, rows=[];
+      for(var c=0; c<box.children.length; c++){
+        var ch=box.children[c];
+        var ct=clean(ch.textContent);
+        if(ct.length>=8 && ct.length<=260 && statusHits(ct)>=1){ hits++; rows.push(ch); }
+      }
+      if(hits>=2){
+        for(var r=0; r<rows.length; r++) addBlock(rows[r]);
+      }
+    }
+  }
+
+  // E. 收集「作业」入口链接：导航里的「作业」文字，或 onclick/data-url 里藏的 work 地址
+  var navWork=[];
+  function addNav(h){
+    if(!h || !/^https?:/i.test(h)) return;
+    if(!/chaoxing\.(com|cn)/i.test(h)) return;
+    if(navWork.indexOf(h)>=0) return;
+    if(navWork.length<12) navWork.push(h);
+  }
+  function urlFromAttrs(el){
+    var attr=(el.getAttribute('onclick')||'')+' '+(el.getAttribute('data-url')||'')+' '+(el.getAttribute('data-href')||'');
+    if(!attr || attr.replace(/\s/g,'').length<4) return '';
+    var m=/(https?:\/\/[^'")\s]+)/i.exec(attr);
+    if(!m) m=/(?:location\.href|window\.open|openWin|openUrl)\s*[=(]\s*['"]([^'"]+)['"]/i.exec(attr);
+    if(!m) m=/['"]([^'"]*(?:worklist|dowork|stuwork|homework)[^'"]*)['"]/i.exec(attr);
+    return m ? abs(m[1]) : '';
+  }
+  for(var ni=0; ni<roots.length; ni++){
+    var na;
+    try{na=roots[ni].querySelectorAll('a[href],a[onclick],[onclick],[data-url],[data-href]');}catch(e){continue;}
+    for(var nk=0; nk<na.length; nk++){
+      var ael=na[nk];
+      var at=textOf(ael);
+      var ah=abs(ael.getAttribute('href'));
+      if(!ah) ah=urlFromAttrs(ael);
+      if(!ah) continue;
+      var textHit = at.length>0 && at.length<=12 && at.indexOf('作业')>=0;
+      var linkHit = LINK_HINT.test(ah) && /chaoxing\.(com|cn)/i.test(ah);
+      if(textHit || linkHit) addNav(ah);
+    }
+  }
+
+  // F. 侧栏「作业」导航是否存在（课程外壳页：章节/讨论/考试/资料 同屏出现，且不是作业列表行里的蓝色「作业」角标）
+  var workTab = false;
+  (function(){
+    var cands;
+    try{cands=document.querySelectorAll('a,li,dd,span,div,p');}catch(e){cands=[];}
+    var lim=Math.min(cands.length, 4000);
+    for(var i=0;i<lim;i++){
+      var el=cands[i];
+      var t=clean(el.innerText||el.textContent);
+      if(t!=='作业') continue;
+      var ctx='', up=el;
+      for(var d=0; d<4 && up; d++){
+        up=up.parentElement;
+        if(up && (up.tagName||'').toLowerCase()!=='body') ctx+=' '+clean(up.innerText||'');
+        if(ctx.length>400) break;
+      }
+      if(/已完成|未完成|未交|待批阅|已批阅/.test(ctx)) continue;
+      if(!/章节/.test(ctx)) continue;
+      if(!/讨论|考试|资料|任务/.test(ctx)) continue;
+      workTab=true;
+      break;
+    }
+  })();
+
+  // G. 页面像不像「我的课程」：数一下同时带 courseid+clazzid 的学习页链接
+  var courseCards=0;
+  (function(){
+    var seenK={};
+    for(var ri5=0; ri5<roots.length; ri5++){
+      var as5;
+      try{as5=roots[ri5].querySelectorAll('a[href]');}catch(e){continue;}
+      for(var ai5=0; ai5<as5.length; ai5++){
+        var h5=abs(as5[ai5].getAttribute('href'));
+        if(!h5 || !/chaoxing\.(com|cn)/i.test(h5)) continue;
+        if(/(dowork|stuwork|worklist|homework|exam|passport|\/login|course\/portal|portal\.)/i.test(h5)) continue;
+        if(!/(mycourse|mycourse-ans|studentcourse|visit\/interaction)/i.test(h5)) continue;
+        var m1=/[?&](courseid|courseId)=([^&#]+)/i.exec(h5);
+        var m2=/[?&](clazzid|clazzId)=([^&#]+)/i.exec(h5);
+        if(!m1 || !m2) continue;
+        seenK[(m1[2]+'|'+m2[2]).toLowerCase()]=1;
+      }
+    }
+    for(var k in seenK){ if(seenK.hasOwnProperty(k)) courseCards++; }
+  })();
+
+  var bodyText='';
+  try{bodyText=clean(document.body?document.body.innerText:'');}catch(e){}
+  var diag={ver:3,blocks:scanned,items:items.length,docs:roots.length,shadows:shadows,
+    frames:frameUrls.length,workTab:workTab?1:0,courseCards:courseCards,url:location.href,title:document.title||'',pageLen:bodyText.length};
+  if(classHits.length) diag.classes=classHits.join(' ; ');
+  if(linkSamples.length) diag.links=linkSamples.join(' ; ');
+  var payload={items:items.slice(0,200),diag:diag,frames:frameUrls.slice(0,8),
+    navWork:navWork.slice(0,8),pageUrl:location.href,workTab:workTab?1:0,courseCards:courseCards,pageText:bodyText.slice(0,600)};
+  if(!items.length) payload.error='noitems';
+  return JSON.stringify(payload);
+})()
+"""
+
+        /**
+         * 「我的课程」课程卡片抽取 v2：只认 chaoxing + courseid & clazzid + 学习页路径；
+         * BAD_NAMES 过滤「课程已结束 / 已开始」这类状态文案，向上找卡片标题时防串卡。
+         */
+        private const val COURSE_LIST_EXTRACT_JS = """
+(function(){
+  // ---- 「我的课程」课程卡片抽取 v2 ----
+  // 只认「学习页」链接：chaoxing 域名 + 同时带 courseid & clazzid + 路径是 mycourse / studentcourse / stu / visit/interaction，
+  // 排除课程门户 / 作业 / 考试 / 登录等链接；同一门课多个链接时保留学习页（studentcourse / stu）那条。
+  function clean(s){return (s==null?'':String(s)).replace(/\u00a0/g,' ').replace(/\s+/g,' ').trim();}
+  function abs(h){
+    if(!h) return '';
+    h=String(h).trim();
+    if(/^(javascript|mailto|tel|data|blob):/i.test(h)) return '';
+    if(h.indexOf('//')===0) h=location.protocol+h;
+    try{return new URL(h, location.href).href;}catch(e){return '';}
+  }
+  function textOf(el){
+    if(!el) return '';
+    var t=clean(el.innerText);
+    if(t) return t;
+    return clean(el.textContent);
+  }
+  var roots=[], seenDocs=[], frameUrls=[], seenFrames=[];
+  function collect(root, depth){
+    if(!root || seenDocs.indexOf(root)>=0 || depth>3) return;
+    seenDocs.push(root);
+    if(root.querySelectorAll) roots.push(root);
+    var q;
+    try{q=root.querySelectorAll('*');}catch(e){q=[];}
+    for(var i=0;i<q.length;i++){
+      var el=q[i];
+      var sr=null;
+      try{sr=el.shadowRoot;}catch(e){}
+      if(sr) collect(sr,depth);
+      var tag=(el.tagName||'').toLowerCase();
+      if(tag==='iframe'||tag==='frame'){
+        var src=abs(el.getAttribute('src'));
+        var live='';
+        try{
+          var w=el.contentWindow;
+          if(w && w.location && w.location.href) live=w.location.href;
+        }catch(e){}
+        var fu=abs(src||live);
+        if(fu && fu.indexOf('about:blank')!==0 && seenFrames.indexOf(fu)<0){
+          seenFrames.push(fu);
+          frameUrls.push(fu);
+        }
+        var d=null;
+        try{d=el.contentDocument||(el.contentWindow&&el.contentWindow.document);}catch(e){}
+        if(d) collect(d,depth+1);
+      }
+    }
+  }
+  collect(document,0);
+
+  function param(u, names){
+    for(var i=0;i<names.length;i++){
+      var re=new RegExp('[?&]'+names[i]+'=([^&#]+)','i');
+      var m=re.exec(u);
+      if(m){ try{return decodeURIComponent(m[1]);}catch(e){return m[1];} }
+    }
+    return '';
+  }
+  function isCourseUrl(h){
+    if(!/^https?:/i.test(h)) return false;
+    if(!/chaoxing\.(com|cn)/i.test(h)) return false;
+    if(/(dowork|stuwork|worklist|homework|exam|passport|\/login|course\/portal|portal\.|\/sso)/i.test(h)) return false;
+    var cid=param(h,['courseid','courseId']);
+    var clz=param(h,['clazzid','clazzId']);
+    if(!cid || !clz) return false;
+    return /(mycourse|mycourse-ans|studentcourse|visit\/interaction)/i.test(h);
+  }
+  function urlScore(h){
+    if(/\/mycourse\/(studentcourse|stu)/i.test(h)) return 3;
+    if(/mooc2-ans\/mycourse\/stu/i.test(h)) return 3;
+    if(/mycourse/i.test(h)) return 2;
+    return 1;
+  }
+  var BAD_NAMES=['进入课程','查看','开始学习','去学习','学习','继续学习','课程详情','课程门户',
+    '进入学习','查看详情','进入','打开','课程已结束','课程已开始','课程结束','已结束','已截止',
+    '已过期','已完成','未完成','待考核','学习中'];
+  function isBadName(t){
+    if(!t || t.length<2 || t.length>50) return true;
+    if(BAD_NAMES.indexOf(t)>=0) return true;
+    if(/课程已结束|课程已开始|课程结束|已截止|已过期/.test(t)) return true;
+    return false;
+  }
+  function nameOf(a){
+    var t=clean(a.getAttribute('title')) || clean(a.getAttribute('data-name'));
+    if(!isBadName(t)) return t;
+    var img=a.querySelector ? a.querySelector('img[alt]') : null;
+    if(img){
+      t=clean(img.getAttribute('alt'));
+      if(!isBadName(t)) return t;
+    }
+    var card=a;
+    for(var up=0; up<5 && card.parentElement; up++){
+      card=card.parentElement;
+      // 爬出卡片边界（父容器里已经有两个以上课程链接）就停，避免拿到隔壁课程的标题
+      var cnt=0;
+      try{
+        var aa=card.querySelectorAll('a[href]');
+        for(var z=0; z<aa.length; z++){ if(isCourseUrl(abs(aa[z].getAttribute('href')))) cnt++; }
+      }catch(e){}
+      if(cnt>1) break;
+      var tit=card.querySelector ? card.querySelector('.course-name,.courseName,.course_name,.course-title,.courseTitle,.title,.tit,h3,h4,h5,.color1') : null;
+      if(tit){
+        t=textOf(tit);
+        if(!isBadName(t)) return t;
+      }
+      var im2=card.querySelector ? card.querySelector('img[alt]') : null;
+      if(im2){
+        t=clean(im2.getAttribute('alt'));
+        if(!isBadName(t)) return t;
+      }
+    }
+    t=clean(a.getAttribute('data-name'));
+    if(!isBadName(t)) return t;
+    t=clean(textOf(a)).split('\n')[0];
+    if(!isBadName(t)) return t;
+    return '';
+  }
+  var best={}, order=[], links=[];
+  function addCourse(name, h){
+    if(!h || !isCourseUrl(h)) return;
+    var key=(param(h,['courseid','courseId'])+'|'+param(h,['clazzid','clazzId'])).toLowerCase();
+    if(!key || key==='|') return;
+    var sc=urlScore(h);
+    if(!name || name.length<2 || name.length>50) name='';
+    if(links.length<24) links.push((name||'-').slice(0,24)+' | '+h.slice(0,120));
+    var cur=best[key];
+    if(!cur){
+      best[key]={key:key,name:name,url:h,score:sc};
+      order.push(key);
+    }else{
+      if(sc>cur.score){ cur.url=h; cur.score=sc; }
+      if(!cur.name && name) cur.name=name;
+    }
+  }
+  for(var ri=0; ri<roots.length; ri++){
+    var as;
+    try{as=roots[ri].querySelectorAll('a[href]');}catch(e){continue;}
+    for(var i=0;i<as.length;i++){
+      var a=as[i];
+      var h=abs(a.getAttribute('href'));
+      if(!h || !isCourseUrl(h)) continue;
+      addCourse(nameOf(a), h);
+    }
+  }
+  // 卡片不是 <a> 而是 div + onclick 的版本
+  for(var rj=0; rj<roots.length; rj++){
+    var cs;
+    try{cs=roots[rj].querySelectorAll('[onclick],[data-url],[data-href]');}catch(e){continue;}
+    for(var j=0;j<cs.length;j++){
+      var el=cs[j];
+      var attr=(el.getAttribute('onclick')||'')+' '+(el.getAttribute('data-url')||'')+' '+(el.getAttribute('data-href')||'');
+      if(!attr || attr.replace(/\s/g,'').length<4) continue;
+      var m=/(https?:\/\/[^'")\s]+)/i.exec(attr);
+      if(!m) m=/(?:location\.href|window\.open|openWin|openUrl)\s*[=(]\s*['"]([^'"]+)['"]/i.exec(attr);
+      if(!m) continue;
+      var ch=abs(m[1]);
+      if(!ch || !isCourseUrl(ch)) continue;
+      var nm='';
+      var img=el.querySelector ? el.querySelector('img[alt]') : null;
+      if(img) nm=clean(img.getAttribute('alt'));
+      if(isBadName(nm)){
+        var tit2=el.querySelector ? el.querySelector('.course-name,.courseName,.course_name,.course-title,.courseTitle,.title,.tit,h3,h4,h5,.color1') : null;
+        if(tit2) nm=textOf(tit2);
+      }
+      if(isBadName(nm)) nm=clean(textOf(el)).split('\n')[0];
+      addCourse(nm, ch);
+    }
+  }
+
+  var courses=[];
+  for(var k=0;k<order.length;k++){
+    var c=best[order[k]];
+    courses.push({key:c.key, name:c.name, url:c.url});
+  }
+  var bodyText='';
+  try{bodyText=clean(document.body?document.body.innerText:'');}catch(e){}
+  return JSON.stringify({
+    courses:courses,
+    frames:frameUrls.slice(0,8),
+    diag:{ver:2,found:courses.length,docs:roots.length,frames:frameUrls.length,url:location.href,title:document.title||'',pageLen:bodyText.length},
+    hrefs:links,
+    pageText:bodyText.slice(0,600)
+  });
+})()
+"""
+
+        /**
+         * 课程外壳页点左侧「作业」导航（排除作业行里的蓝色「作业」角标）。
+         */
+        private const val CLICK_WORK_TAB_JS = """
+(function(){
+  // 在课程外壳页（左侧栏同时有 章节 / 讨论 / 考试 / 资料）里点「作业」导航；
+  // 作业列表行里的蓝色「作业」角标会被排除（它附近有 已完成/未完成 字样）。
+  function clean(s){return (s==null?'':String(s)).replace(/\s+/g,' ').trim();}
+  var cands;
+  try{cands=document.querySelectorAll('a,li,dd,span,div,p,button');}catch(e){cands=[];}
+  var lim=Math.min(cands.length, 4000);
+  for(var i=0;i<lim;i++){
+    var el=cands[i];
+    var t=clean(el.innerText||el.textContent);
+    if(t!=='作业') continue;
+      var ctx='', up=el;
+      for(var d=0; d<4 && up; d++){
+        up=up.parentElement;
+        if(up && (up.tagName||'').toLowerCase()!=='body') ctx+=' '+clean(up.innerText||'');
+        if(ctx.length>400) break;
+      }
+      if(/已完成|未完成|未交|待批阅|已批阅/.test(ctx)) continue;
+    if(ctx.indexOf('章节')<0) continue;
+    if(!/讨论|考试|资料|任务/.test(ctx)) continue;
+    var target=el, hit=null;
+    for(var k=0;k<3 && target;k++){
+      var tag=(target.tagName||'').toLowerCase();
+      if(tag==='a' || tag==='button' || tag==='li' || target.getAttribute('onclick')){ hit=target; break; }
+      target=target.parentElement;
+    }
+    if(!hit) hit=el;
+    try{ hit.click(); return 'clicked:'+(hit.tagName||'')+':'+t; }catch(e){ return 'error:'+e; }
+  }
+  return 'notfound';
+})()
+"""
 
         /**
          * 成绩抓取脚本。正方成绩页每一行是一个 `<tr>`，每格带

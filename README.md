@@ -220,12 +220,11 @@ python tools/preview_timetable.py     # → design/preview-timetable-import.png
 源目录 `plugin_repo/`：`manifest.json`（插件清单，每项带 `version`）、`index.html`（在线插件库，运行时拉 manifest）、
 `p/<id>/index.html`（每个插件本体的自包含 HTML）。
 
-仓库现有 8 个插件，分两类：
-- **纯网页插件**（`notes` / `countdown`）：功能整个写在 HTML 里，`localStorage` 存数据。
-- **网页启动器**（`lock` / `map` / `pickup` / `taobao_pickup` / `timetable` / `devtest`）：入口与说明从网页拉取，
-  页面上一个「打开」按钮经 `UniHubPluginHost.openNative(id)` 调起 APK 里对应的原生模块。这六个功能**不再内置可直接用**——
-  必须先联网从在线插件库获取、把入口 HTML 下载到 `filesDir/plugin_repo/<id>/index.html` 后，首页才会出现卡片；
-  未下载时任何入口都到不了原生页（`MainActivity.openItem` 已删本地直接路由，`WebPluginActivity.openNative` 只认白名单）。
+仓库现有 7 个插件，全部是**网页启动器**（`lock` / `map` / `pickup` / `taobao_pickup` /
+`grades` / `homework` / `devtest`）：入口与说明从网页拉取，
+页面上一个「打开」按钮经 `UniHubPluginHost.openNative(id)` 调起 APK 里对应的原生模块。这些功能**不再内置可直接用**——
+必须先联网从在线插件库获取、把入口 HTML 下载到 `filesDir/plugin_repo/<id>/index.html` 后，首页才会出现卡片；
+未下载时任何入口都到不了原生页（`MainActivity.openItem` 已删本地直接路由，`WebPluginActivity.openNative` 只认白名单）。
 
 **改插件 / 上新插件只改网页，不碰 Android 代码：**
 1. 纯网页插件：编辑 `plugin_repo/p/<id>/index.html`，并把 `manifest.json` 里那项的 `version` 加 1。
@@ -247,6 +246,7 @@ python tools/preview_timetable.py     # → design/preview-timetable-import.png
 | 页面 | 内容 |
 | --- | --- |
 | 成绩单 `GradesActivity` | 深色统计卡（平均绩点 / 已修学分 / 专业排名）+ 学期分段 + 明细列表（学分、成绩、绩点，90+ 用强调色、不及格用红色），按 4.0 制按学分加权 |
+| 学习通作业 `HomeworkActivity` | 深色统计卡（待交 / 已交 / 已截止未交 / 本周到期）+ 按截止时间排序的作业清单（课程、标题、状态徽标、倒计时）+ 「从学习通导入」/「导入全部学科作业」；全部学科导入从「我的课程」逐门识别课程 → 自动点侧栏「作业」→ 存作业条目或该课程的作业界面入口；点条目进内置浏览器的只读作业界面，作答仍回学习通，本机只存标题 / 截止时间 / 状态 / 链接 |
 | 校历 `CalendarActivity` | 教学周进度卡（第 N 周 / 20、进度条、距考试周）+ 可翻月的月历（今天实心圆、假期小圆点）+ 学期节点 |
 | 空闲教室 `EmptyRoomActivity` | 教学楼与节次两组选择器 + 空闲数量卡 + 教室列表（容量、空闲 / 上课中状态），数据按「楼栋+房号+节次」确定性散列生成，方便离线演示 |
 | 学习资料 `MaterialsActivity` | 横向分类 chips + 资料卡（类型徽标、课程、大小、下载量）+ 底部「打开浏览器」入口 |
@@ -256,6 +256,7 @@ python tools/preview_timetable.py     # → design/preview-timetable-import.png
 - 2 × 2 主题卡片：考研互助 / 二手书市 / 美食探店 / 电竞开黑
 - 点击卡片筛选下方动态流，选中态显示描边，再点一次取消
 - 动态卡：标签、相对时间、正文、点赞与评论计数
+- **动态走 Supabase 云端**：发帖 / 点赞 / 删除 / 多图上传实时同步，刷新后不丢；后端建表与权限脚本见 `supabase/migrations/`
 
 ### 我
 
@@ -434,9 +435,10 @@ UniHub_UI/
 │       │   │   ├── LoginActivity.kt       # 邮箱 + 6 位验证码
 │       │   │   ├── CampusMapActivity.kt   # WebView 承载 3D 校区
 │       │   │   ├── PluginsActivity.kt     # WebView 承载插件库网页
-│       │   │   ├── BrowserActivity.kt     # 内置浏览器（导入课表）
+│       │   │   ├── BrowserActivity.kt     # 内置浏览器（导入课表 / 成绩 / 学习通作业）
 │       │   │   ├── BasePageActivity.kt    # 二级页公共骨架
 │       │   │   ├── GradesActivity.kt / CalendarActivity.kt
+│       │   │   ├── HomeworkActivity.kt    # 学习通作业清单（只做截止提醒）
 │       │   │   ├── EmptyRoomActivity.kt / MaterialsActivity.kt
 │       │   │   ├── page/
 │       │   │   │   ├── HomePage.kt        # 首页（含 ScanBracket）
@@ -540,6 +542,23 @@ brevo.senderName=UniHub
 
 > 工程里没有、也不该有真实 Key。用环境变量 `BREVO_API_KEY` 也能注入，适合 CI。
 
+### 配置 AI 助手（DeepSeek）
+
+首页右上角星芒进入的 AI 助手调 DeepSeek 官方 `/chat/completions`（流式输出）。Key 同样只放 `local.properties`（不入库），构建时注入 `BuildConfig`：
+
+```properties
+deepseek.apiKey=sk-xxxxxxxxxxxxxxxx
+# 可选试用模型（当前仅这一个）；换 deepseek-v4-pro 需账号有对应权限
+deepseek.model=deepseek-flash
+deepseek.baseUrl=https://api.deepseek.com
+```
+
+- 进入节奏：整页从顶部下滑 → 屏幕四周彩色跑马灯渐入并绕圈流动（`ui/widget/AuroraEdgeView`）→ 输入条从底部浮出 → 发出第一条消息后聊天框才淡入出现。
+- 请求带 `thinking: {"type": "disabled"}`，首字更快；界面在等首字时显示「正在思考...」。
+- 系统提示会附带本机最近的课、未交作业和当前时间，问「今天有什么课 / 最近要交什么作业」直接按本机数据答。
+- 没配 Key 或联网失败时自动退回本机规则（读课表 / 作业 / 时间），回复开头注明「联网失败，先用本机数据回答」，不会把错误码甩给用户。
+- 输入条只有输入框（placeholder「发消息…」用华文中宋）和发送钮，不再显示模型胶囊；页头只保留「AI 助手」标题。呼出时伴随一段由重到轻的震动（`VIBRATE` 权限，波形总长约 820ms）。
+
 ### 调试直通（免验证码登录）
 
 改 UI 时不想每次等邮件：debug 包在登录页邮箱框输入 **`unihub`**（不区分大小写），点「获取验证码」会直接以 `dev@unihub.local` / `测试同学` 的身份进主界面——不生成验证码、不发邮件、不走格式校验。
@@ -623,7 +642,7 @@ python tools/pages_deploy.py        # 建仓/更新 → 开 Pages → 等构建 
 
 ## 已知限制
 
-- **数据仍以本地 Mock 为主**：课程、动态、扫码历史写死在代码里，没有数据库；只有登录会真的发邮件
+- **课程 / 扫码历史仍以本地 Mock 为主**：只有圈子动态接了 Supabase 云端数据库；登录验证码走 Brevo 邮件
 - **登录是纯客户端实现**：验证码在本机生成、本机校验，登录态只存在本机 `SharedPreferences`，换设备 / 清数据需要重新验证；没有服务端签发的 token
 - **Brevo Key 仍在 APK 里**：虽然源码与仓库不含真实 Key，但运行时它必然被打进包里，能被反编译提取。上线前应把「生成 + 发送验证码」搬到服务端
 - **包名仍为占位符** `com.example.applicationoneapp`，正式发布前需重命名
@@ -638,7 +657,8 @@ python tools/pages_deploy.py        # 建仓/更新 → 开 Pages → 等构建 
 - [ ] 接入真实课表数据（教务系统 / JSON 导入）
 - [ ] 「饮水」做成可记账的消费流水页
 - [ ] NFC 与扫码接入真实能力（`NfcAdapter` / CameraX）
-- [ ] 圈子接入后端，支持发帖与评论
+- [x] 圈子接入后端（Supabase）：发帖 / 点赞 / 图片上传已上线
+- [ ] 圈子评论区（当前只有评论计数）
 - [ ] 3D 校区接入室内导航：点房间跳楼层并给出路线
 - [ ] 抽取 `strings.xml` 支持多语言
 - [ ] 平板 / 折叠屏布局
@@ -647,33 +667,21 @@ python tools/pages_deploy.py        # 建仓/更新 → 开 Pages → 等构建 
 
 ## 更新公告
 
-### 26w50b · 2026-12-12
+### 26w51e · 2026-12-17
 
-插件库整体搬到线上、成绩单可以导入，首页再点一次「首页」滑出今日总览。
+首页右上角新增 AI 助手入口：接入 DeepSeek 流式对话，带本机课表 / 作业 / 时间上下文，助手自称 CJIntelligence；无 Key 或断网时自动用本机规则作答。
 
 **新增**
 
-- **首页总览**：在「首页」Tab 上再点一次「首页」滑出，再点一次或按返回键收起；不新开页面，悬浮导航条位置 / 高度 / 四个 Tab 全部保持原样
-- 总览顶部两行**华文中宋**大字「最近的作业」「还有 X 天 Y 小时截止」，水平居中；下面小字写「课程名 的作业 · 截止时间」，倒计时每 30 秒刷新
-- 总览中部「最近要上的课」横向卡片：今日 / 明日 / 周X课程标签 + 课程名 + 「第 N 节起 · 地点」；今天只看还没下课的课，往后最多看 7 天，按周次过滤单双周
-- 总览底部「工具启动」常用入口 4 列网格，末尾固定一格「更多」直达插件库；内容在状态栏与导航条之间垂直居中
-- **在线插件仓库**：插件内容放在 GitHub Pages，插件库读 `manifest.json`、点「获取」把 HTML 下载进本地，`version` 变了按钮变「更新」——上架 / 更新插件不再需要发新版 APK
-- **六个旧原生插件改为「网页启动器」**：门锁 / 地图 / 取件码 / 淘宝取件码 / 课程表 / 开发者测试 / 成绩单的原生能力仍在 APK 里，但入口必须从在线仓库获取，未下载前任何入口都到不了
-- **成绩单导入**：内置浏览器新增「成绩」模式，在教务成绩查询页点「导入当前页成绩」；成绩单页改为绩点总览（GPA / 已修学分 / 课程数）+ 按学年学期筛选，教务没给绩点时按 4.0 制兜底换算
-- 淘宝取件码插件（直达菜鸟取件页）、作业数据仓库、华文中宋全局缓存、工具入口统一映射 `ToolVisuals` / `ItemRouter`
+- **AI 助手**：星芒入口从首页 / 总览右上角进入；DeepSeek `/chat/completions` 流式输出 + 多轮对话，Key 走 `local.properties` 注入，不进源码。
+- **彩色跑马灯边框**：8 色流光绕屏幕四边循环，入场从四周向里浮现、退出淡出；呼出时震动由重到轻。
+- **半透明浮层**：发消息前面板半透明透出首页，发出第一条消息后才落聊天框。
 
 **改进**
 
-- 流体云通知卡片压成两行：行 1 时间 + 地点，行 2 课程名 + 倒计时，内边距收紧
-- 智能门锁：已固定的设备按钮改为「开门」，点击自动扫到该 MAC → 连接 → 写开门帧，15 秒扫描超时兜底
-- 节次作息时间表统一到 `TimetableStore`，课表页与总览页不会再出现两套时间
+- placeholder「发消息…」中宋体自绘；删掉左侧模型胶囊后发送圆钮不再被裁切。
 
-**说明**
-
-- 插件库依赖 `PLUGIN_REPO_BASE`（GitHub Pages 地址），离线时用 `assets/plugins.html` 兜底
-- 本次无云函数与接口变更，后端无需重新部署
-
-完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w50b` 表示 2026 年第 50 周的第 2 次更新。
+完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w51e` 表示 2026 年第 51 周的第 5 次更新。
 
 ---
 

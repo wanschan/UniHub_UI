@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- AI 助手页：从屏幕顶部整页向下抽出 -->
+<set xmlns:android="http://schemas.android.com/apk/res/android"
+    android:interpolator="@android:interpolator/fast_out_slow_in">
+    <translate
+        android:duration="380"
+        android:fromYDelta="-100%"
+        android:toYDelta="0%" />
+</set>

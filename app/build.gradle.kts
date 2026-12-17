@@ -21,13 +21,23 @@ val brevoSenderEmail = localProps.getProperty("brevo.senderEmail")
 val brevoSenderName = localProps.getProperty("brevo.senderName")
     ?: "UniHub"
 
-// 圈子云函数网关地址（公开读入口，匿名可访问，非密钥）
-val circlesApiBase = localProps.getProperty("circles.apiBase")
-    ?: "https://cloud1-d6gdcca13b71e6566-1524930793.ap-shanghai.app.tcloudbase.com/api/circles"
+// Supabase 项目地址与 publishable key（旧称 anon key，按设计可公开，仍不写进源码）
+val supabaseUrl = localProps.getProperty("supabase.url")
+    ?: System.getenv("SUPABASE_URL").orEmpty()
+val supabaseAnonKey = localProps.getProperty("supabase.anonKey")
+    ?: System.getenv("SUPABASE_ANON_KEY").orEmpty()
 
 // 远程插件仓库根地址（GitHub Pages 静态站点，公开读，非密钥）
 val pluginRepoBase = localProps.getProperty("plugin.repoBase")
     ?: "https://wanschan.github.io/unihub/plugins"
+
+// DeepSeek（AI 助手）：Key 只留在 local.properties，构建时注入 BuildConfig
+val deepseekApiKey = localProps.getProperty("deepseek.apiKey")
+    ?: System.getenv("DEEPSEEK_API_KEY").orEmpty()
+val deepseekModel = localProps.getProperty("deepseek.model")
+    ?: System.getenv("DEEPSEEK_MODEL").orEmpty()
+val deepseekBaseUrl = localProps.getProperty("deepseek.baseUrl")
+    ?: System.getenv("DEEPSEEK_BASE_URL").orEmpty()
 
 android {
     namespace = "com.example.applicationoneapp"
@@ -39,8 +49,8 @@ android {
         applicationId = "com.example.applicationoneapp"
         minSdk = 24
         targetSdk = 37
-        versionCode = 9
-        versionName = "26w50b"
+        versionCode = 14
+        versionName = "26w51e"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -48,8 +58,13 @@ android {
         buildConfigField("String", "BREVO_API_KEY", brevoApiKey.asBuildConfigString())
         buildConfigField("String", "BREVO_SENDER_EMAIL", brevoSenderEmail.asBuildConfigString())
         buildConfigField("String", "BREVO_SENDER_NAME", brevoSenderName.asBuildConfigString())
-        buildConfigField("String", "CIRCLES_API_BASE", circlesApiBase.asBuildConfigString())
+        buildConfigField("String", "SUPABASE_URL", supabaseUrl.asBuildConfigString())
+        buildConfigField("String", "SUPABASE_ANON_KEY", supabaseAnonKey.asBuildConfigString())
         buildConfigField("String", "PLUGIN_REPO_BASE", pluginRepoBase.asBuildConfigString())
+        // AI 助手用 DeepSeek：Key 为空时 App 退回本地课表 / 作业规则回答
+        buildConfigField("String", "DEEPSEEK_API_KEY", deepseekApiKey.asBuildConfigString())
+        buildConfigField("String", "DEEPSEEK_MODEL", deepseekModel.asBuildConfigString())
+        buildConfigField("String", "DEEPSEEK_BASE_URL", deepseekBaseUrl.asBuildConfigString())
     }
 
     buildTypes {

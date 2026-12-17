@@ -1,12 +1,15 @@
 package com.example.applicationoneapp.ui.page
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
@@ -23,8 +26,10 @@ import com.example.applicationoneapp.data.HomeGroups
 import com.example.applicationoneapp.data.HomeworkStore
 import com.example.applicationoneapp.data.Plugins
 import com.example.applicationoneapp.data.TimetableStore
+import com.example.applicationoneapp.ui.HomeworkActivity
 import com.example.applicationoneapp.ui.widget.PageBackdrop
 import com.example.applicationoneapp.ui.widget.ToolVisuals
+import com.example.applicationoneapp.ui.widget.aiEntryButton
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
 
@@ -45,6 +50,7 @@ class HomeOverviewPage(
     context: Context,
     private val onOpenItem: (String) -> Unit,
     private val onOpenMore: () -> Unit,
+    private val onOpenAi: () -> Unit = {},
 ) : FrameLayout(context) {
 
     private val dark get() = ThemePrefs.isDark(context)
@@ -95,6 +101,13 @@ class HomeOverviewPage(
         )
 
         buildContent()
+
+        // 右上角 AI 助手入口：与首页本体的入口同款同位，总览层盖上来时也能一眼点到
+        addView(aiEntryButton(context, onOpenAi), LayoutParams(dp(44f), dp(44f)).apply {
+            gravity = Gravity.TOP or Gravity.END
+            topMargin = dp(44f)
+            rightMargin = dp(20f)
+        })
     }
 
     // ------------------------------------------------------------ 外部控制
@@ -131,10 +144,13 @@ class HomeOverviewPage(
         dueAt = homework.dueAt
         countdownView = headline(HomeworkStore.countdownText(dueAt)).apply {
             setPadding(0, dp(2f), 0, 0)
+            isClickable = true
+            setOnClickListener { openHomeworkPage() }
+            pressFeedback(0.97f)
         }
         column.addView(countdownView)
 
-        // 2) 副标题：课程名 · 截止时间（跟大字一起居中）
+        // 2) 副标题：课程名 · 截止时间（跟大字一起居中），点了也进作业清单
         column.addView(TextView(context).apply {
             text = "${homework.displayName} · ${HomeworkStore.dueText(homework.dueAt)}"
             textSize = 13f
@@ -145,6 +161,8 @@ class HomeOverviewPage(
             setPadding(0, dp(14f), 0, 0)
             maxLines = 1
             ellipsize = android.text.TextUtils.TruncateAt.END
+            isClickable = true
+            setOnClickListener { openHomeworkPage() }
         }, LinearLayout.LayoutParams(MP, WC))
 
         // 3) 最近要上的课
@@ -164,8 +182,7 @@ class HomeOverviewPage(
     }
 
     /** 华文中宋大字，整行居中。字体缺失时 [Fonts] 已退回 serif，不会变方框 */
-    private fun headline(text: String): TextView = TextView(context).apply {
-        this.text = text
+    private fun headline(text: String): TextView = TextView(context).apply {        this.text = text
         textSize = 30f
         gravity = Gravity.CENTER
         typeface = Fonts.display(context, bold = true)
@@ -173,6 +190,14 @@ class HomeOverviewPage(
         includeFontPadding = false
         setLineSpacing(0f, 1.14f)
         maxLines = 2
+    }
+
+    /** 「最近的作业」大字点进去：作业清单页（导入 / 跳学习通作答都在那里） */
+    private fun openHomeworkPage() {
+        runCatching {
+            context.startActivity(Intent(context, HomeworkActivity::class.java))
+            (context as? android.app.Activity)?.overridePendingTransition(R.anim.route_in, R.anim.route_out)
+        }
     }
 
     // ------------------------------------------------------------ 最近要上的课
@@ -183,7 +208,7 @@ class HomeOverviewPage(
 
         val rail = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
         if (upcoming.isEmpty()) {
-            rail.addView(emptyCourseCard())
+            rail.addView(emptyCourseCard(), LinearLayout.LayoutParams(dp(260f), WC))
         } else {
             upcoming.forEachIndexed { index, item ->
                 rail.addView(
@@ -195,13 +220,136 @@ class HomeOverviewPage(
             }
         }
 
-        return HorizontalScrollView(context).apply {
+        return SnapRail(context).apply {
+            addView(rail, FrameLayout.LayoutParams(WC, WC))
+            // 内容建好后立刻算一次左右内边距，首帧就居中，不用等滑动
+            post { centerFirstCard() }
+        }
+    }
+
+    /**
+     * 卡片横向轨道：首张居中，滑动停止后自动吸附到最近一张的正中。
+     *
+     * 做法是「左右内边距 = (视口宽 - 卡片宽) / 2」——首张与末张都能停在正中，
+     * 滚动范围恰好是 `内容宽 - 卡片宽`。吸附不依赖 RecyclerView，
+     * 用「滚动静默 140ms」判停，fling 结束时同样会触发。
+     */
+    private class SnapRail(context: Context) : HorizontalScrollView(context) {
+
+        private val handler = android.os.Handler(android.os.Looper.getMainLooper())
+        private val snapper = Runnable { snapToNearest() }
+
+        private var touching = false
+        private var settling = false
+        private var settleTarget = 0
+        private var sideInset = 0
+
+        init {
             isHorizontalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_NEVER
+            // 上下留 4dp：卡片 elevation 的投影不被滚动容器裁掉；左右由 centerFirstCard() 算
             clipToPadding = false
-            // 上下留 4dp：卡片 elevation 的投影不被滚动容器裁掉
             setPadding(0, dp(4f), 0, dp(4f))
-            addView(rail, FrameLayout.LayoutParams(WC, WC))
+        }
+
+        private fun dp(v: Float): Int = context.sdpI(v)
+
+        override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+            super.onSizeChanged(w, h, oldw, oldh)
+            if (!applyInsets(w)) {
+                // 子 View 还没量出宽度（首帧），下一帧再算
+                post { applyInsets(w) }
+            }
+        }
+
+        /** 按首张卡片宽度重设左右内边距；返回是否成功（子 View 宽度未知时失败） */
+        private fun applyInsets(width: Int = this.width): Boolean {
+            if (width <= 0) return false
+            val inner = getChildAt(0) as? ViewGroup ?: return false
+            if (inner.childCount == 0) return false
+            val firstWidth = inner.getChildAt(0).width
+            if (firstWidth <= 0) return false
+            val inset = ((width - firstWidth) / 2f).toInt().coerceAtLeast(0)
+            if (inset != sideInset) {
+                sideInset = inset
+                setPadding(inset, dp(4f), inset, dp(4f))
+            }
+            return true
+        }
+
+        /** 内容重建后调用：重算内边距并把首张摆到正中 */
+        fun centerFirstCard() {
+            applyInsets()
+            handler.removeCallbacks(snapper)
+            if (scrollX != 0) scrollTo(0, 0)
+        }
+
+        override fun onTouchEvent(ev: MotionEvent): Boolean {
+            when (ev.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    touching = true
+                    settling = false
+                    handler.removeCallbacks(snapper)
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    touching = false
+                    scheduleSnap()
+                }
+            }
+            return super.onTouchEvent(ev)
+        }
+
+        override fun onScrollChanged(l: Int, t: Int, oldl: Int, oldt: Int) {
+            super.onScrollChanged(l, t, oldl, oldt)
+            if (settling) {
+                // 吸附动画已经落到目标位置：立刻放开标记，不用等超时
+                if (l == settleTarget) settling = false
+                return
+            }
+            // 手指离开后的惯性滚动也走这条：静默 140ms 即视为停下
+            if (!touching) scheduleSnap()
+        }
+
+        private fun scheduleSnap() {
+            handler.removeCallbacks(snapper)
+            handler.postDelayed(snapper, 140L)
+        }
+
+        private fun snapToNearest() {
+            val inner = getChildAt(0) as? ViewGroup ?: return
+            if (inner.childCount == 0 || width <= 0) return
+            if (!applyInsets()) return
+
+            val center = width / 2f
+            var target = scrollX
+            var best = Float.MAX_VALUE
+            for (i in 0 until inner.childCount) {
+                val card = inner.getChildAt(i)
+                if (card.width <= 0) continue
+                // card.left 是相对内容容器的坐标；scrollX 的原点还在 paddingLeft 之前。
+                // 漏掉左内边距，算出的目标 scrollX 会小 (视口宽 - 卡片宽) / 2，
+                // 卡片就停在中央偏右，左边还露出上一张的半张。
+                val want = (paddingLeft + card.left + card.width / 2f - center).toInt()
+                val dist = kotlin.math.abs(want - scrollX).toFloat()
+                if (dist < best) {
+                    best = dist
+                    target = want
+                }
+            }
+            val maxScroll = (inner.width + paddingLeft + paddingRight - width).coerceAtLeast(0)
+            target = target.coerceIn(0, maxScroll)
+            if (kotlin.math.abs(target - scrollX) <= 2) return
+
+            settleTarget = target
+            settling = true
+            smoothScrollTo(target, 0)
+            // 兜底：动画被系统打断 / 目标被 clamp 时，700ms 后强制放开标记
+            postDelayed({ settling = false }, 700L)
+        }
+
+        override fun onDetachedFromWindow() {
+            handler.removeCallbacks(snapper)
+            super.onDetachedFromWindow()
         }
     }
 

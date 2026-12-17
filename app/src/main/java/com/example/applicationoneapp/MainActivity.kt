@@ -14,6 +14,7 @@ import androidx.appcompat.app.AppCompatActivity
 import com.example.applicationoneapp.auth.AuthStore
 import com.example.applicationoneapp.common.StartPrefs
 import com.example.applicationoneapp.data.CirclesApi
+import com.example.applicationoneapp.ui.AiAssistantActivity
 import com.example.applicationoneapp.ui.BrowserActivity
 import com.example.applicationoneapp.ui.CalendarActivity
 import com.example.applicationoneapp.ui.CampusMapActivity
@@ -94,9 +95,13 @@ class MainActivity : AppCompatActivity() {
         buildUi()
         registerBackCallback()
 
-        // 首帧布局完成后再按「启动页面」偏好跳转，否则切换动画拿到的宽度是 0
+        // 首帧布局完成后：二级页面落点需要窗口就绪才 startActivity；
+        // 直接落在「我」时补一次设置刷新（正常切页是由 go() 做的）
         if (savedInstanceState == null) {
-            pagesBox.post { applyStartTarget() }
+            pagesBox.post {
+                if (current == 3 && ::mePage.isInitialized) mePage.refreshSettings()
+                applyStartTarget()
+            }
         }
     }
 
@@ -129,9 +134,21 @@ class MainActivity : AppCompatActivity() {
 
         // 悬浮玻璃导航：距底 14dp、左右各 14dp，高 56dp
         tabBar = TabBar(this)
-        // 「首页」Tab 二次点击 = 显示 / 收起首页总览层（不跳页，底部导航条保持原样）。
+        // 「首页」Tab 的两态：点进去先看总览层（最近的作业 / 最近要上的课 / 常用工具），
+        // 再点一次回到首页本体（Today + 工具启动 / 常用 / 插件列表）。
+        // 从别的 Tab 点「首页」也算「点进去」→ 直接落到总览层。
         tabBar.onSelect = { index ->
-            if (index == 0 && current == 0) toggleOverview() else go(index)
+            when {
+                index != 0 -> go(index)
+                current != 0 -> {
+                    // 从别的 Tab 点回「首页」：总览层用与换页相同的水平平移进入，
+                    // 不再是淡入（淡入会把底下的平移动画盖掉，看着像「不是平移」）
+                    val dir = if (0 > current) 1 else -1
+                    go(0)
+                    showOverview(fromDir = dir)
+                }
+                else -> toggleOverview()
+            }
         }
         rootView.addView(tabBar, FrameLayout.LayoutParams(MP, sdpI(56f)).apply {
             gravity = Gravity.BOTTOM
@@ -154,6 +171,7 @@ class MainActivity : AppCompatActivity() {
             onMenu = { toast.show("更多入口即将开放（Demo）") },
             onOpenItem = { id -> openItem(id) },
             onRequestCamera = { requestCamera.launch(Manifest.permission.CAMERA) },
+            onAi = { openAi() },
         )
         timetablePage = TimetablePage(this) { msg -> toast.show(msg) }
         circlesPage = CirclesPage(
@@ -171,6 +189,8 @@ class MainActivity : AppCompatActivity() {
             onPrivacy = { showSheet { it.privacy() } },
             onContact = { showSheet { it.contact() } },
             onVip = { showSheet { it.vip() } },
+            // 「更多 → GitHub 直连」走系统浏览器，不经过内置 WebView
+            onGithub = { openExternal(GITHUB_HOME) },
         )
         pages = listOf(homePage, timetablePage, circlesPage, mePage)
 
@@ -179,42 +199,58 @@ class MainActivity : AppCompatActivity() {
         overviewPage = HomeOverviewPage(
             this,
             onOpenItem = { id -> openItem(id) },
-            onOpenMore = { openPage(PluginsActivity::class.java) },
+            // 「更多」= 收起总览层，回到首页本体（工具启动 / 常用 / 插件那个列表），
+            // 不走插件库页面
+            onOpenMore = { hideOverview() },
+            onOpenAi = { openAi() },
         )
         overviewPage.visibility = View.GONE
 
         // 导航条浮在内容上（56 + 底边距 14 + 呼吸 12），页面底部让出这段高度
         pages.forEach { it.setFloatingBarInset(sdpI(82f)) }
 
-        pages.forEach { page ->
+        // 启动落点先算出来，第一帧就让目标页在位——否则会先画一帧首页本体再切，
+        // 视觉上就是「闪一下」。
+        val startTarget = StartPrefs.resolve(this)
+        val startTab = when (startTarget) {
+            StartPrefs.TAB_TIMETABLE -> 1
+            StartPrefs.TAB_CIRCLES -> 2
+            StartPrefs.TAB_ME -> 3
+            else -> 0
+        }
+        current = startTab
+
+        pages.forEachIndexed { i, page ->
             pagesBox.addView(page, FrameLayout.LayoutParams(MP, MP))
-            page.alpha = 0f
-            page.visibility = View.INVISIBLE
-            page.sheet.translationX = resources.displayMetrics.widthPixels.toFloat()
+            val on = i == startTab
+            page.alpha = if (on) 1f else 0f
+            page.visibility = if (on) View.VISIBLE else View.INVISIBLE
+            page.z = if (on) 3f else 1f
             // 固定底栏（如「获取插件」）必须与 sheet 同步平移，否则切页时
             // sheet 划走了它却停在原地，等动画结束才随整页 INVISIBLE——即短暂暂留。
-            page.footer.translationX = resources.displayMetrics.widthPixels.toFloat()
+            page.sheet.translationX = if (on) 0f else resources.displayMetrics.widthPixels.toFloat()
+            page.footer.translationX = if (on) 0f else resources.displayMetrics.widthPixels.toFloat()
         }
-        pages[0].alpha = 1f
-        pages[0].visibility = View.VISIBLE
-        pages[0].sheet.translationX = 0f
-        pages[0].footer.translationX = 0f
 
         // 总览层最后加：压在所有 Tab 之上、TabBar 之下（TabBar 是 root 的子 View，后加的更靠上）
         pagesBox.addView(overviewPage, FrameLayout.LayoutParams(MP, MP))
         overviewPage.z = 5f
 
+        // 启动页 = 首页：总览层在 setContentView 之前就位，首帧直接是总览，
+        // 不会出现「先闪一帧 Today 再淡入」。
+        if (startTarget == StartPrefs.TAB_HOME) showOverview(animated = false)
+
         setContentView(rootView)
         setupSystemBars(rootView)
-        tabBar.select(0)
+        tabBar.select(startTab)
     }
 
-    /** 按设置里的「启动页面」落到指定 Tab 或二级页面 */
+    /**
+     * 启动页里「二级页面」这类落点：需要窗口就绪后 startActivity，所以在首帧后执行。
+     * Tab 类落点（首页 / 课表 / 圈子 / 我）已在 [buildUi] 里直接摆好，这里不用再切。
+     */
     private fun applyStartTarget() {
         when (StartPrefs.resolve(this)) {
-            StartPrefs.TAB_TIMETABLE -> go(1)
-            StartPrefs.TAB_CIRCLES -> go(2)
-            StartPrefs.TAB_ME -> go(3)
             StartPrefs.PAGE_GRADES -> openPage(GradesActivity::class.java)
             StartPrefs.PAGE_CALENDAR -> openPage(CalendarActivity::class.java)
             StartPrefs.PAGE_ROOMS -> openPage(EmptyRoomActivity::class.java)
@@ -274,6 +310,25 @@ class MainActivity : AppCompatActivity() {
         openPage(CampusMapActivity::class.java)
     }
 
+    /** 打开 AI 助手：整页原地淡入，彩色边框自身从四周向屏幕内显现 */
+    private fun openAi() {
+        startActivity(Intent(this, AiAssistantActivity::class.java))
+        overridePendingTransition(R.anim.ai_fade_in, 0)
+    }
+
+    /**
+     * 用系统浏览器打开外链（ACTION_VIEW + http/https，交给默认浏览器 / Chrome 自定义标签），
+     * 不走内置 [BrowserActivity]。没有能处理该链接的应用时给一条提示。
+     */
+    private fun openExternal(url: String) {
+        val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).apply {
+            addCategory(Intent.CATEGORY_BROWSABLE)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val handled = runCatching { startActivity(intent) }.isSuccess
+        if (!handled) toast.show("没找到可用的浏览器")
+    }
+
     /** 打开发布动态页（从底部抽出） */
     private fun openCompose() {
         composeLauncher.launch(Intent(this, ComposePostActivity::class.java))
@@ -309,11 +364,38 @@ class MainActivity : AppCompatActivity() {
         if (overviewShown) hideOverview() else showOverview()
     }
 
-    private fun showOverview() {
+    /**
+     * 显示总览层。
+     *
+     * @param animated false = 直接落位（启动页用，避免先闪一帧首页本体）
+     * @param fromDir  +1 / -1 时不用淡入，改为整层沿水平方向平移进来，位移、时长、曲线
+     *                 与 [go] 的 Tab 切换一致，观感就是一次正常的「平移换页」；
+     *                 0 = 淡入 + 轻微上抬（首页本体再点一次时用）
+     */
+    private fun showOverview(animated: Boolean = true, fromDir: Int = 0) {
+        if (overviewShown) return
         overviewShown = true
         overviewPage.onShow()
         overviewPage.animate().cancel()
         overviewPage.visibility = View.VISIBLE
+        if (!animated) {
+            // 启动页直接落位：不做淡入，避免先闪一帧首页本体
+            overviewPage.alpha = 1f
+            overviewPage.translationY = 0f
+            overviewPage.translationX = 0f
+            return
+        }
+        if (fromDir != 0) {
+            // 与 go() 里 sheet 的换页动画同参数：同一屏幕宽度、420ms、同一条 PathInterpolator
+            overviewPage.alpha = 1f
+            overviewPage.translationY = 0f
+            overviewPage.translationX = fromDir * resources.displayMetrics.widthPixels.toFloat()
+            overviewPage.animate().translationX(0f).setDuration(420)
+                .setInterpolator(android.view.animation.PathInterpolator(0.34f, 0.72f, 0.24f, 1f))
+                .start()
+            return
+        }
+        overviewPage.translationX = 0f
         overviewPage.alpha = 0f
         overviewPage.translationY = sdpI(20f).toFloat()
         overviewPage.animate().alpha(1f).translationY(0f).setDuration(300)
@@ -328,10 +410,19 @@ class MainActivity : AppCompatActivity() {
         overviewPage.animate().cancel()
         if (animated) {
             overviewPage.animate().alpha(0f).translationY(sdpI(14f).toFloat()).setDuration(180)
-                .withEndAction { if (!overviewShown) overviewPage.visibility = View.GONE }
+                .withEndAction {
+                    if (!overviewShown) {
+                        // 复位平移量：否则下次以平移方式打开会从错误位置起步
+                        overviewPage.visibility = View.GONE
+                        overviewPage.translationX = 0f
+                        overviewPage.translationY = 0f
+                    }
+                }
                 .start()
         } else {
             overviewPage.visibility = View.GONE
+            overviewPage.translationX = 0f
+            overviewPage.translationY = 0f
         }
     }
 
@@ -431,3 +522,6 @@ class MainActivity : AppCompatActivity() {
 // -1 / -2 即 MATCH_PARENT / WRAP_CONTENT，写成字面量才能声明成 const
 private const val MP = -1
 private const val WC = -2
+
+/** 「我 → 更多 → GitHub 直连」用系统浏览器打开的目标地址 */
+private const val GITHUB_HOME = "https://github.com"

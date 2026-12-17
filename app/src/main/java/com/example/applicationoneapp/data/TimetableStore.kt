@@ -25,6 +25,9 @@ object TimetableStore {
     private const val KEY_TOTAL_WEEKS = "total-weeks"
     private const val KEY_START_DATE = "start-date" // 开学那周的周一，yyyy-MM-dd，空则用默认当前周
 
+    // ---- 节次作息（可自定义）：12 组 `开始-结束`，单位「当日 00:00 起的分钟」
+    private const val KEY_PERIOD_SLOTS = "period-slots"
+
     /** 默认总周数：一学期 20 周 */
     const val DEFAULT_TOTAL_WEEKS = 20
 
@@ -139,43 +142,175 @@ object TimetableStore {
      * 日期没设 / 解析失败 / 今天早于开学日 → 返回 0（调用方自行兜底）。
      */
     fun weekOfToday(ctx: Context): Int {
-        val raw = startDate(ctx)
-        if (raw.isBlank()) return 0
-        return runCatching {
-            val f = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
-            val start = f.parse(raw) ?: return 0
-            val today = java.util.Calendar.getInstance()
-            val diffDays = ((today.timeInMillis - start.time) / 86_400_000L).toInt()
-            if (diffDays < 0) 0 else diffDays / 7 + 1
-        }.getOrDefault(0)
+        val start = parseDate(startDate(ctx)) ?: return 0
+        val diffDays = ((System.currentTimeMillis() - start) / 86_400_000L).toInt()
+        return if (diffDays < 0) 0 else diffDays / 7 + 1
     }
 
-    // ------------------------------------------------------------ 节次作息（页面共用）
+    // ------------------------------------------------------------ 星期与日期
+
+    /** 今天所在那周的周一（00:00:00），用于表头日期与「今天」高亮判定 */
+    fun mondayThisWeek(now: Long = System.currentTimeMillis()): Calendar {
+        val cal = Calendar.getInstance().apply { timeInMillis = now }
+        val dow = cal.get(Calendar.DAY_OF_WEEK) // 1 = 周日 … 7 = 周六
+        val offset = if (dow == Calendar.SUNDAY) -6 else Calendar.MONDAY - dow
+        cal.add(Calendar.DAY_OF_MONTH, offset)
+        cal.set(Calendar.HOUR_OF_DAY, 0)
+        cal.set(Calendar.MINUTE, 0)
+        cal.set(Calendar.SECOND, 0)
+        cal.set(Calendar.MILLISECOND, 0)
+        return cal
+    }
 
     /**
-     * 节次 → 开始分钟（当日 00:00 起）。
+     * 第 [week] 周对应的周一。
      *
-     * 与课表表头作息一致：上午 8:00 起、下午 14:00 起、晚上 19:00 起，每节 50 分钟 + 10 分钟课间。
-     * 课表页与首页总览页都从这里取，避免两处各写一份时间表后慢慢漂移。
+     * - 设了开学日期：`开学周一 + (week - 1) * 7`，与导入的校历同步；
+     * - 没设：以「今天所在周 = 当前周」为锚点前后平移。
      */
-    fun periodStartMin(period: Int): Int = when (period) {
-        1 -> 8 * 60
-        2 -> 9 * 60
-        3 -> 10 * 60 + 10
-        4 -> 11 * 60 + 10
-        5 -> 14 * 60
-        6 -> 15 * 60
-        7 -> 16 * 60 + 10
-        8 -> 17 * 60 + 10
-        9 -> 19 * 60
-        10 -> 20 * 60
-        11 -> 21 * 60
-        12 -> 22 * 60
-        else -> 8 * 60
+    fun mondayOfWeek(ctx: Context, week: Int): Calendar {
+        val start = parseDate(startDate(ctx))
+        val base = if (start != null) {
+            Calendar.getInstance().apply {
+                timeInMillis = start
+                add(Calendar.DAY_OF_MONTH, (week - 1) * 7)
+            }
+        } else {
+            mondayThisWeek().apply {
+                add(Calendar.DAY_OF_MONTH, (week - currentWeek(ctx)) * 7)
+            }
+        }
+        base.set(Calendar.HOUR_OF_DAY, 0)
+        base.set(Calendar.MINUTE, 0)
+        base.set(Calendar.SECOND, 0)
+        base.set(Calendar.MILLISECOND, 0)
+        return base
     }
 
-    /** 节次 → 结束分钟（含课间，按第 [period] 节下课时间） */
-    fun periodEndMin(period: Int): Int = periodStartMin(period) + 50
+    /** `yyyy-MM-dd` → 毫秒；空串 / 格式不对返回 null */
+    fun parseDate(raw: String): Long? {
+        val text = raw.trim()
+        if (text.isEmpty()) return null
+        return runCatching {
+            java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(text)?.time
+        }.getOrNull()
+    }
+
+    // ------------------------------------------------------------ 节次作息（页面共用，可自定义）
+
+    /** 一节课的时间段，单位「当日 00:00 起的分钟」 */
+    data class PeriodSlot(val startMin: Int, val endMin: Int)
+
+    /** 默认作息：上午 8:00 起、下午 14:00 起、晚上 19:00 起，每节 50 分钟 + 10 分钟课间 */
+    private val DEFAULT_SLOTS: List<PeriodSlot> = listOf(
+        PeriodSlot(8 * 60, 8 * 60 + 50),
+        PeriodSlot(9 * 60, 9 * 60 + 50),
+        PeriodSlot(10 * 60 + 10, 10 * 60 + 60),
+        PeriodSlot(11 * 60 + 10, 11 * 60 + 60),
+        PeriodSlot(14 * 60, 14 * 60 + 50),
+        PeriodSlot(15 * 60, 15 * 60 + 50),
+        PeriodSlot(16 * 60 + 10, 16 * 60 + 60),
+        PeriodSlot(17 * 60 + 10, 17 * 60 + 60),
+        PeriodSlot(19 * 60, 19 * 60 + 50),
+        PeriodSlot(20 * 60, 20 * 60 + 50),
+        PeriodSlot(21 * 60, 21 * 60 + 50),
+        PeriodSlot(22 * 60, 22 * 60 + 50),
+    )
+
+    /** 节次总数（1..12，与 [TimetableParser.MAX_PERIOD] 对齐） */
+    val periodTotal: Int get() = DEFAULT_SLOTS.size
+
+    fun defaultSlots(): List<PeriodSlot> = DEFAULT_SLOTS
+
+    /**
+     * 全部节次作息，永远返回 [periodTotal] 条。
+     *
+     * 存储形态：`480-530,540-590,...`（分钟区间，逗号分隔）。
+     * 解析失败 / 条数不对 / 脏数据 → 整体回退默认，不会只坏一两节。
+     */
+    fun periodSlots(ctx: Context): List<PeriodSlot> {
+        val raw = sp(ctx).getString(KEY_PERIOD_SLOTS, null)
+        if (raw.isNullOrBlank()) return DEFAULT_SLOTS
+        val parsed = runCatching { decodeSlots(raw) }.getOrNull() ?: return DEFAULT_SLOTS
+        if (parsed.size != DEFAULT_SLOTS.size) return DEFAULT_SLOTS
+        return parsed
+    }
+
+    /** 写入作息；非法条目（结束不晚于开始 / 越界）单条回退默认值 */
+    fun setPeriodSlots(ctx: Context, slots: List<PeriodSlot>) {
+        val fixed = ArrayList<PeriodSlot>(DEFAULT_SLOTS.size)
+        for (i in DEFAULT_SLOTS.indices) {
+            val given = slots.getOrNull(i)
+            val fallback = DEFAULT_SLOTS[i]
+            val ok = given != null &&
+                given.startMin in 0..(24 * 60 - 1) &&
+                given.endMin in 1..(24 * 60) &&
+                given.endMin > given.startMin
+            fixed.add(if (ok) given!! else fallback)
+        }
+        // 顺带把跨节重叠收一收：后一节开始早于前一节结束，就整段回退默认
+        val clean = if (isMonotonic(fixed)) fixed else DEFAULT_SLOTS
+        sp(ctx).edit { putString(KEY_PERIOD_SLOTS, encodeSlots(clean)) }
+    }
+
+    fun resetPeriodSlots(ctx: Context) {
+        sp(ctx).edit { remove(KEY_PERIOD_SLOTS) }
+    }
+
+    private fun isMonotonic(slots: List<PeriodSlot>): Boolean {
+        for (i in 1 until slots.size) {
+            if (slots[i].startMin < slots[i - 1].endMin) return false
+        }
+        return true
+    }
+
+    private fun encodeSlots(slots: List<PeriodSlot>): String =
+        slots.joinToString(",") { "${it.startMin}-${it.endMin}" }
+
+    private fun decodeSlots(raw: String): List<PeriodSlot> =
+        raw.split(',').map { part ->
+            val p = part.trim().split('-')
+            val s = p.getOrNull(0)?.trim()?.toIntOrNull() ?: -1
+            val e = p.getOrNull(1)?.trim()?.toIntOrNull() ?: -1
+            PeriodSlot(s, e)
+        }
+
+    /** 第 [period] 节（1..12）的作息；越界时取首/末节 */
+    fun periodSlot(ctx: Context, period: Int): PeriodSlot {
+        val list = periodSlots(ctx)
+        val idx = (period - 1).coerceIn(0, list.lastIndex)
+        return list[idx]
+    }
+
+    /** 节次 → 开始分钟（当日 00:00 起） */
+    fun periodStartMin(ctx: Context, period: Int): Int = periodSlot(ctx, period).startMin
+
+    /** 节次 → 结束分钟（该节下课时间，不含课间） */
+    fun periodEndMin(ctx: Context, period: Int): Int = periodSlot(ctx, period).endMin
+
+    /** 分钟 → `HH:mm` */
+    fun formatHhmm(min: Int): String {
+        val m = min.coerceIn(0, 24 * 60)
+        return String.format(java.util.Locale.US, "%02d:%02d", m / 60, m % 60)
+    }
+
+    /** `HH:mm` / `H:mm` / `HHmm` → 分钟；非法返回 null */
+    fun parseHhmm(text: String): Int? {
+        val t = text.trim()
+        if (t.isEmpty()) return null
+        if (t.contains(':')) {
+            val parts = t.split(':')
+            val h = parts.getOrNull(0)?.trim()?.toIntOrNull() ?: return null
+            val mi = parts.getOrNull(1)?.trim()?.toIntOrNull() ?: 0
+            if (h !in 0..24 || mi !in 0..59) return null
+            return (h * 60 + mi).takeIf { it in 0..(24 * 60) }
+        }
+        val digits = t.toIntOrNull() ?: return null
+        return when {
+            digits in 0..2359 -> (digits / 100) * 60 + digits % 100
+            else -> null
+        }?.takeIf { it in 0..(24 * 60) }
+    }
 
     /** 周几（1 = 周一 … 7 = 周日）的中文数字 */
     fun dayName(day: Int): String = when (day.coerceIn(1, 7)) {
@@ -233,7 +368,11 @@ object TimetableStore {
         val today = todayDay(now)
         val nowMin = nowMinute(now)
         val week = currentWeek(ctx)
+        val slots = periodSlots(ctx)
         val out = ArrayList<Upcoming>()
+
+        fun startOf(period: Int): Int = slots[(period - 1).coerceIn(0, slots.lastIndex)].startMin
+        fun endOf(period: Int): Int = slots[(period - 1).coerceIn(0, slots.lastIndex)].endMin
 
         for (offset in 0..6) {
             val abs = today - 1 + offset
@@ -246,9 +385,9 @@ object TimetableStore {
             }
             courses.asSequence()
                 .filter { it.day == day && weekMatches(it.weeks, targetWeek) }
-                .filter { if (offset == 0) periodEndMin(it.start + it.span - 1) > nowMin else true }
+                .filter { if (offset == 0) endOf(it.start + it.span - 1) > nowMin else true }
                 .sortedBy { it.start }
-                .forEach { out.add(Upcoming(offset, it, label, periodStartMin(it.start))) }
+                .forEach { out.add(Upcoming(offset, it, label, startOf(it.start))) }
             if (out.size >= limit) break
         }
         return out.take(limit)

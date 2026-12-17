@@ -45,6 +45,8 @@ class HomePage(
     private val onMenu: () -> Unit,
     private val onOpenItem: (String) -> Unit,
     private val onRequestCamera: () -> Unit = {},
+    /** 右上角 AI 助手入口 */
+    private val onAi: () -> Unit = {},
 ) : PageShell(context) {
 
     private val segItems = mutableListOf<TextView>()
@@ -59,7 +61,7 @@ class HomePage(
     private lateinit var scanHint: TextView
 
     init {
-        addHead(buildTodayHead(context, "Today", todayText()))
+        addHead(buildTodayHead(context, "Today", todayText(), onAi))
         setBodyPadding(20f, bottom = 28f, top = 8f)
         buildBody()
         enablePullRefresh {
@@ -516,14 +518,17 @@ class HomePage(
                 }
             }
         }
-        box.addView(scan, LinearLayout.LayoutParams(MP, ctx.sdpI(300f)))
+        box.addView(scan, LinearLayout.LayoutParams(MP, ctx.sdpI(320f)))
 
-        scanPreview = CameraPreview(ctx)
+        scanPreview = CameraPreview(ctx).apply {
+            // 画面四周的暗边往框外裁，取景框内只留主体
+            zoom = 1.20f
+        }
         scan.addView(scanPreview, FrameLayout.LayoutParams(MP, MP))
         scanPreview.onNeedPermission = { onRequestCamera() }
         scanPreview.onPreviewReady = { scanHint.visibility = View.GONE }
 
-        val size = ctx.sdpI(206f)
+        val size = ctx.sdpI(264f)
         scan.addView(ScanBracket(ctx), FrameLayout.LayoutParams(size, size).apply { gravity = Gravity.CENTER })
 
         scanHint = TextView(ctx).apply {

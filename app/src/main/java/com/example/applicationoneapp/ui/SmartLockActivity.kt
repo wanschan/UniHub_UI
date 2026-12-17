@@ -99,6 +99,14 @@ class SmartLockActivity : BasePageActivity() {
             if (b == null || b.isEmpty()) return "(空)"
             return b.joinToString("") { "%02X".format(it) }
         }
+
+        /** 合法 hex 归一化成大写返回；空或格式不对返回空串（用于存码） */
+        fun validHexOrEmpty(raw: String?): String {
+            val clean = raw?.trim().orEmpty()
+            return if (clean.length % 2 == 0 && clean.matches(Regex("[0-9a-fA-F]+"))) {
+                clean.uppercase()
+            } else ""
+        }
     }
 
     private data class AdvEntry(
@@ -139,6 +147,21 @@ class SmartLockActivity : BasePageActivity() {
     /** 连上并发现服务后自动发开门帧（一键开门流程的最后一环） */
     private var unlockAfterConnect = false
 
+    /** 一键开门已发起连接：防扫描回调在 post 执行前重复触发 connectWithRetry */
+    private var unlockConnecting = false
+
+    /**
+     * BLE 同一时刻只允许一个 pending 写；未收到 onCharacteristicWrite 前的帧排队。
+     * 连续点「发送」/换码时才不会丢帧、卡死。
+     */
+    private val pendingWrites = ArrayDeque<Pair<ByteArray, String>>()
+    private var writeInFlight = false
+    private var writeTimeoutRunnable: Runnable? = null
+
+    /** CCCD 订阅写未回调前不写开门帧（两个 GATT 写不能并发） */
+    private var cccdWritePending = false
+    private var pendingUnlockFlush = false
+
     // UI
     private lateinit var statusTitle: TextView
     private lateinit var statusSub: TextView
@@ -153,24 +176,34 @@ class SmartLockActivity : BasePageActivity() {
     /** 常用设备：MAC → 设备信息（显示名 + 广播特征） */
     private val favDevices = LinkedHashMap<String, FavDevice>()
 
-    /** 常用设备记录：显示名 + 保存时抓到的广播 UUID 特征 */
+    /**
+     * 常用设备记录：显示名 + 广播 UUID 特征 + 调好的开门码 + 写目标特征。
+     * code 是用户实测能开门的 hex 帧，写目标特征是当时选中的可写特征 UUID，
+     * 固定设备时一并保存，下次一键开门直接用，不必每次重输/重选。
+     */
     private data class FavDevice(
         val name: String,
         val uuids: List<String> = emptyList(),
+        val code: String = "",
+        val writeUuid: String = "",
     ) {
-        /** 序列化为 name|uuid1,uuid2（不含 MAC，MAC 作 map key 单独存） */
+        /** 序列化为 name|uuid1,uuid2|code|writeUuid；向后兼容 1~2 段的旧格式 */
         fun encode(): String {
             val tag = uuids.filter { it.isNotBlank() }.joinToString(",")
-            return if (tag.isEmpty()) name else "$name|$tag"
+            return listOf(name, tag, code, writeUuid).joinToString("|")
         }
 
         companion object {
             fun decode(raw: String): FavDevice {
-                val i = raw.indexOf('|')
-                if (i <= 0) return FavDevice(raw)
-                val name = raw.substring(0, i)
-                val uuids = raw.substring(i + 1).split(",").filter { it.isNotBlank() }
-                return FavDevice(name, uuids)
+                val parts = raw.split('|', limit = 4)
+                val name = parts.getOrNull(0).orEmpty()
+                val uuids = parts.getOrNull(1).orEmpty().split(',').filter { it.isNotBlank() }
+                return FavDevice(
+                    name = name,
+                    uuids = uuids,
+                    code = parts.getOrNull(2).orEmpty(),
+                    writeUuid = parts.getOrNull(3).orEmpty(),
+                )
             }
         }
     }
@@ -257,6 +290,7 @@ class SmartLockActivity : BasePageActivity() {
         cancelUnlockScanTimeout()
         cancelConnectTimeout()
         unlockAfterConnect = false
+        unlockConnecting = false
         pendingUnlockMac = null
         closeGatt()
         super.onDestroy()
@@ -357,6 +391,10 @@ class SmartLockActivity : BasePageActivity() {
                 writeFrame(hex(text), "自定义")
             }
         }, LinearLayout.LayoutParams(WC, WC).apply { leftMargin = sdpI(8f) })
+        // 把当前 hex + 写目标存到已连接的常用设备，下次一键开门直接用
+        row.addView(actionPill("存码") {
+            saveCurrentCodeAsUnlock()
+        }, LinearLayout.LayoutParams(WC, WC).apply { leftMargin = sdpI(8f) })
         return row
     }
 
@@ -436,6 +474,7 @@ class SmartLockActivity : BasePageActivity() {
         // 手动操作扫描视为放弃一键开门，清掉自动流程标记
         pendingUnlockMac = null
         unlockAfterConnect = false
+        unlockConnecting = false
         cancelUnlockScanTimeout()
         if (!hasPermissions()) {
             requestPermissions()
@@ -468,8 +507,13 @@ class SmartLockActivity : BasePageActivity() {
         }
         pendingUnlockMac = mac
         unlockAfterConnect = false
+        unlockConnecting = false
         cancelConnectTimeout()
         closeGatt()
+        // 关键：清掉旧连接，否则同一台锁再次开门时扫描回调的
+        // connectedDevice?.address != addr 判定为假，永远不触发连接
+        connectedDevice = null
+        pendingConnectDevice = null
         setStatus("扫描中", "正在寻找「$name」…")
         logUi("一键开门「$name」：开始扫描")
         if (!scanning) startScan()
@@ -480,7 +524,7 @@ class SmartLockActivity : BasePageActivity() {
     private fun scheduleUnlockScanTimeout(mac: String, name: String) {
         unlockScanTimeout?.let { handler.removeCallbacks(it) }
         val task = Runnable {
-            if (pendingUnlockMac == mac && connectedDevice?.address != mac) {
+            if (pendingUnlockMac == mac && !unlockConnecting) {
                 logUi("一键开门「$name」：15 秒未扫到，已停止扫描")
                 setStatus("未找到设备", "确认门锁在附近并已激活")
                 pendingUnlockMac = null
@@ -566,14 +610,19 @@ class SmartLockActivity : BasePageActivity() {
                 if (!entry.uuids.contains(s)) entry.uuids.add(s)
             }
             // 一键开门：扫到目标常用设备就自动停扫、连接
-            if (addr == pendingUnlockMac && connectedDevice?.address != addr) {
+            // 同步置位 unlockConnecting + 清 pendingUnlockMac，防止扫描高频回调
+            // 在 handler.post 执行前重复 post 出多个 connectWithRetry
+            if (!unlockConnecting && addr == pendingUnlockMac) {
+                unlockConnecting = true
+                pendingUnlockMac = null
+                val dev = result.device
+                val favName = favDevices[addr]?.name ?: "(常用设备)"
                 handler.post {
                     cancelUnlockScanTimeout()
                     stopScan()
-                    val favName = favDevices[addr]?.name ?: "(常用设备)"
                     logUi("一键开门：扫到「$favName」，开始连接")
                     unlockAfterConnect = true
-                    connectWithRetry(result.device)
+                    connectWithRetry(dev)
                 }
             }
             ensureTicker()
@@ -691,16 +740,58 @@ class SmartLockActivity : BasePageActivity() {
             Toast.makeText(this, "已移出常用设备", Toast.LENGTH_SHORT).show()
         } else {
             val name = entry.name?.takeIf { it.isNotBlank() } ?: "门锁"
-            // 保存时顺带记录广播特征（UUID），方便下次直接按特征识别锁
-            favDevices[mac] = FavDevice(name, entry.uuids.toList())
+            // 顺带存下当前调试好的开门码 + 写目标特征，省得每次重输
+            val code = validHexOrEmpty(hexInput.text?.toString())
+            val writeUuid = writableChars.getOrNull(targetIndex)?.uuid?.toString().orEmpty()
+            favDevices[mac] = FavDevice(name, entry.uuids.toList(), code, writeUuid)
             val uuids = entry.uuids
             if (uuids.isNotEmpty()) {
                 logUi("已固定「$name」并记录 ${uuids.size} 个广播特征")
             }
-            Toast.makeText(this, "已固定「$name」到常用设备", Toast.LENGTH_SHORT).show()
+            if (code.isNotBlank()) logUi("已保存「$name」的开门码 $code")
+            if (writeUuid.isNotBlank()) logUi("已保存「$name」的写目标特征 ${writeUuid.takeLast(8)}")
+            Toast.makeText(
+                this,
+                if (code.isNotBlank()) "已固定并保存开门码" else "已固定「$name」到常用设备",
+                Toast.LENGTH_SHORT,
+            ).show()
         }
         saveFav(this, favDevices.map { it.key to it.value })
         renderFavBox()
+    }
+
+    /**
+     * 把当前 hex 输入 + 当前写目标存到已连接的常用设备。
+     * 换码后点一下「存码」即可，下次一键开门直接用新码，不用重输。
+     */
+    private fun saveCurrentCodeAsUnlock() {
+        val code = validHexOrEmpty(hexInput.text?.toString())
+        if (code.isEmpty()) {
+            logUi("存码失败：hex 为空或格式不对")
+            Toast.makeText(this, "先输入合法的 hex 开门码", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val mac = connectedDevice?.address
+        if (mac == null) {
+            logUi("存码失败：还没连接设备")
+            Toast.makeText(this, "先连接门锁再存码", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val fav = favDevices[mac]
+        if (fav == null) {
+            logUi("存码失败：$mac 不是常用设备")
+            Toast.makeText(this, "先长按附近设备把它设为常用", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // 当前枚举到的写目标优先；没枚举到就保留原来保存的
+        val currentUuid = writableChars.getOrNull(targetIndex)?.uuid?.toString().orEmpty()
+        val writeUuid = currentUuid.ifBlank { fav.writeUuid }
+        favDevices[mac] = fav.copy(code = code, writeUuid = writeUuid)
+        saveFav(this, favDevices.map { it.key to it.value })
+        renderFavBox()
+        val targetTag = if (writeUuid.isNotBlank()) " · 写目标 ${writeUuid.takeLast(8)}" else ""
+        logUi("已为「${fav.name}」保存开门码 $code$targetTag")
+        Toast.makeText(this, "开门码已保存，下次一键开门直接用", Toast.LENGTH_SHORT).show()
     }
 
     /** 渲染常用设备区：离线也显示（点连接会自动先扫描） */
@@ -738,6 +829,16 @@ class SmartLockActivity : BasePageActivity() {
                         mono(11f, Pal.ink3(this@SmartLockActivity))
                         setPadding(0, sdpI(3f), 0, 0)
                     })
+                    if (fav.code.isNotBlank()) {
+                        addView(TextView(this@SmartLockActivity).apply {
+                            val targetTag = if (fav.writeUuid.isNotBlank()) {
+                                " · 目标 ${fav.writeUuid.takeLast(8)}"
+                            } else ""
+                            text = "开门码 ${fav.code}$targetTag"
+                            mono(10f, 0xFFE8663A.toInt())
+                            setPadding(0, sdpI(2f), 0, 0)
+                        })
+                    }
                 }, LinearLayout.LayoutParams(0, WC, 1f))
                 addView(TextView(this@SmartLockActivity).apply {
                     text = "开门"
@@ -799,6 +900,7 @@ class SmartLockActivity : BasePageActivity() {
             setStatus("连接失败", "稍后再试，或先让锁被激活")
             cancelConnectTimeout()
             unlockAfterConnect = false
+            unlockConnecting = false
             pendingUnlockMac = null
             return
         }
@@ -824,6 +926,11 @@ class SmartLockActivity : BasePageActivity() {
         gatt = null
         writableChars.clear()
         targetIndex = 0
+        cancelWriteTimeout()
+        pendingWrites.clear()
+        writeInFlight = false
+        cccdWritePending = false
+        pendingUnlockFlush = false
     }
 
     private fun shortUuid(u: UUID): String = u.toString().takeLast(8)
@@ -847,6 +954,12 @@ class SmartLockActivity : BasePageActivity() {
                         handler.post {
                             setStatus("未连接", "连接已断开")
                             writableChars.clear()
+                            cancelWriteTimeout()
+                            pendingWrites.clear()
+                            writeInFlight = false
+                            unlockAfterConnect = false
+                            unlockConnecting = false
+                            pendingUnlockFlush = false
                         }
                     }
                 }
@@ -895,7 +1008,9 @@ class SmartLockActivity : BasePageActivity() {
                 return
             }
 
-            // 订阅通知特征（任意 UUID）
+            // 订阅通知特征（任意 UUID）。若需写 CCCD，开门帧必须等它回调后再发，
+            // 否则两个 GATT 写并发，后一个会被系统丢弃
+            cccdWritePending = false
             notifyChar?.let { c ->
                 gatt.setCharacteristicNotification(c, true)
                 c.getDescriptor(CCCD_UUID)?.let { cccd ->
@@ -904,6 +1019,7 @@ class SmartLockActivity : BasePageActivity() {
                         if (indicate) BluetoothGattDescriptor.ENABLE_INDICATION_VALUE
                         else BluetoothGattDescriptor.ENABLE_NOTIFICATION_VALUE,
                     )
+                    cccdWritePending = true
                     gatt.writeDescriptor(cccd)
                     logUi("已订阅通知特征 ${shortUuid(c.uuid)}（${if (indicate) "indicate" else "notify"}）")
                 }
@@ -916,14 +1032,11 @@ class SmartLockActivity : BasePageActivity() {
             }
             logUi("可写特征 ${writableChars.size} 个，默认写第一个；用「切换特征」换目标")
 
-            // 一键开门：扫描 → 连接已完成，这里发最后一环的开门帧
+            // 一键开门：扫描 → 连接已完成，发最后一环的开门帧。
+            // 若 CCCD 订阅写还在进行，挂起等 onDescriptorWrite 回调再发
             if (unlockAfterConnect) {
-                unlockAfterConnect = false
-                pendingUnlockMac = null
-                cancelUnlockScanTimeout()
-                logUi("一键开门：已连接，自动发送开门帧")
-                writeFrame(FRAME_UNLOCK, "一键开门")
-                handler.post { setStatus("已开门", "开门帧已发出") }
+                pendingUnlockFlush = true
+                handler.post { flushUnlockFrameIfReady() }
             }
         }
 
@@ -940,6 +1053,10 @@ class SmartLockActivity : BasePageActivity() {
             status: Int,
         ) {
             logUi("写 ${shortUuid(characteristic.uuid)} status=$status")
+            // 当前帧完成，放行队列下一帧
+            cancelWriteTimeout()
+            writeInFlight = false
+            handler.post { pumpWrite() }
         }
 
         override fun onDescriptorWrite(
@@ -948,6 +1065,9 @@ class SmartLockActivity : BasePageActivity() {
             status: Int,
         ) {
             logUi("写 CCCD status=$status")
+            cccdWritePending = false
+            // CCCD 写完，开门帧才安全，补发挂起的那一帧
+            handler.post { flushUnlockFrameIfReady() }
         }
     }
 
@@ -972,17 +1092,87 @@ class SmartLockActivity : BasePageActivity() {
         }
     }
 
-    @SuppressLint("MissingPermission")
+    /** 入队一帧并尝试发送；BLE 同一时刻只允许一个 pending 写 */
     private fun writeFrame(frame: ByteArray, tag: String) {
-        val g = gatt
-        if (g == null || writableChars.isEmpty()) {
+        if (gatt == null || writableChars.isEmpty()) {
             logUi("未连接或没有可写特征，无法发送「$tag」")
             return
         }
+        pendingWrites.addLast(frame to tag)
+        pumpWrite()
+    }
+
+    /** 串行发送队列：只有上一帧收到回调才发下一帧。换码连点也不会卡死或丢帧 */
+    @SuppressLint("MissingPermission")
+    private fun pumpWrite() {
+        if (writeInFlight || cccdWritePending) return
+        val g = gatt
+        if (g == null || writableChars.isEmpty()) {
+            cancelWriteTimeout()
+            pendingWrites.clear()
+            writeInFlight = false
+            return
+        }
+        val (frame, tag) = pendingWrites.removeFirstOrNull() ?: return
         val c = writableChars[targetIndex]
         c.value = frame
+        writeInFlight = true
+        // 3 秒还没回调就强制放行，防止设备不回应导致队列永久卡死
+        cancelWriteTimeout()
+        val timeout = Runnable {
+            if (writeInFlight) {
+                logUi("写 $tag 超时未回调，继续下一帧")
+                writeInFlight = false
+                pumpWrite()
+            }
+        }
+        writeTimeoutRunnable = timeout
+        handler.postDelayed(timeout, 3_000)
         val ok = g.writeCharacteristic(c)
         logUi("→ [$tag] ${shortUuid(c.uuid)} ${bytesToHex(frame)} (write=$ok)")
+        if (!ok) {
+            // 系统直接拒绝，放行下一帧，避免整条队列卡死
+            cancelWriteTimeout()
+            writeInFlight = false
+            handler.post { pumpWrite() }
+        }
+    }
+
+    private fun cancelWriteTimeout() {
+        writeTimeoutRunnable?.let { handler.removeCallbacks(it) }
+        writeTimeoutRunnable = null
+    }
+
+    /** 一键开门帧：等 CCCD 订阅写完、且连接标记仍在时才发。优先用保存的码/写目标 */
+    @SuppressLint("MissingPermission")
+    private fun flushUnlockFrameIfReady() {
+        if (!pendingUnlockFlush || cccdWritePending) return
+        pendingUnlockFlush = false
+        if (!unlockAfterConnect) return
+        unlockAfterConnect = false
+        pendingUnlockMac = null
+        unlockConnecting = false
+        cancelUnlockScanTimeout()
+
+        // 用保存的写目标特征（如果这台设备枚举到了它）
+        val fav = connectedDevice?.address?.let { favDevices[it] }
+        val savedUuid = fav?.writeUuid.orEmpty()
+        if (savedUuid.isNotBlank()) {
+            val idx = writableChars.indexOfFirst { it.uuid.toString() == savedUuid }
+            if (idx >= 0) {
+                targetIndex = idx
+                updateTargetLabel()
+                logUi("一键开门：切到保存的写目标 ${savedUuid.takeLast(8)}")
+            } else {
+                logUi("一键开门：保存的写目标不在这台设备上，用默认第一个")
+            }
+        }
+        // 用保存的开门码，没有就退回默认 55AAFF0B0000
+        val savedCode = validHexOrEmpty(fav?.code)
+        val frame = if (savedCode.isNotBlank()) hex(savedCode) else FRAME_UNLOCK
+        logUi("一键开门：已连接，发送${if (savedCode.isNotBlank()) "保存的" else ""}开门帧 ${bytesToHex(frame)}")
+        writeFrame(frame, "一键开门")
+        handler.post { setStatus("已开门", "开门帧已发出") }
     }
 
     // ------------------------------------------------------------ 日志 / 状态

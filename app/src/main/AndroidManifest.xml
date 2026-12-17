@@ -5,6 +5,9 @@
     <!-- 登录验证码走 Brevo 事务邮件接口 -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- 呼出 AI 助手的由重到轻震动反馈 -->
+    <uses-permission android:name="android.permission.VIBRATE" />
+
     <!-- 开发者测试插件：流体云卡片推送到下拉通知栏 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- 流体云卡片的「开启免打扰」开关 -->
@@ -19,6 +22,10 @@
     <!-- 首页「扫码前往」实时取景 -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
+
+    <!-- 虚拟定位：Android「模拟位置」API（addTestProvider / setTestProviderLocation）。
+         需在「开发者选项 → 选择模拟位置信息应用」里设为 UniHub 才生效。 -->
+    <uses-permission android:name="android.permission.ACCESS_MOCK_LOCATION" />
 
     <!-- 智能门锁：BLE 扫描 / 连接 / 写特征值。API 31+ 用 SCAN/CONNECT，
          更低版本用 BLUETOOTH/BLUETOOTH_ADMIN，扫描需 FINE_LOCATION -->
@@ -120,6 +127,12 @@
             android:exported="false"
             android:theme="@style/Theme.UniHub" />
 
+        <!-- 学习通作业：作业清单 + 截止提醒，作答跳回学习通原页面 -->
+        <activity
+            android:name=".ui.HomeworkActivity"
+            android:exported="false"
+            android:theme="@style/Theme.UniHub" />
+
         <activity
             android:name=".ui.CalendarActivity"
             android:exported="false"
@@ -141,6 +154,13 @@
             android:exported="false"
             android:theme="@style/Theme.UniHub" />
 
+        <!-- AI 助手：首页右上角入口进入，整页从顶部向下抽出（半透明浮层，透出底下首页） -->
+        <activity
+            android:name=".ui.AiAssistantActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize"
+            android:theme="@style/Theme.UniHub.AiOverlay" />
+
         <!-- 圈子：发布动态（底部抽出，支持选图上传） -->
         <activity
             android:name=".ui.ComposePostActivity"
@@ -157,6 +177,12 @@
         <!-- 开发者测试：课程表流体云预览 + 免打扰开关 -->
         <activity
             android:name=".ui.DevTestActivity"
+            android:exported="false"
+            android:theme="@style/Theme.UniHub" />
+
+        <!-- 虚拟定位：模拟位置（mock provider）伪造 GPS 坐标 -->
+        <activity
+            android:name=".ui.VirtualLocationActivity"
             android:exported="false"
             android:theme="@style/Theme.UniHub" />
 
