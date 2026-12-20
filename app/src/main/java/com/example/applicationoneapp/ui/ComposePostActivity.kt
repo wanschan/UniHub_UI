@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.net.Uri
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.widget.EditText
@@ -20,6 +21,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.core.widget.NestedScrollView
 import com.example.applicationoneapp.R
 import com.example.applicationoneapp.auth.AuthStore
 import com.example.applicationoneapp.common.Pal
@@ -28,8 +30,10 @@ import com.example.applicationoneapp.common.Ui
 import com.example.applicationoneapp.common.Ui.dpF
 import com.example.applicationoneapp.common.Ui.mono
 import com.example.applicationoneapp.data.CirclesApi
+import com.example.applicationoneapp.data.LibraryStore
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 
@@ -47,7 +51,7 @@ class ComposePostActivity : AppCompatActivity() {
     private val dark get() = ThemePrefs.isDark(this)
 
     private val circles = listOf(
-        "考研互助", "二手书市", "美食探店", "电竞开黑",
+        "学习互助", "二手书市", "美食探店", "电竞开黑",
     )
 
     // 已选图片的 URI（用于预览），上传时转 base64
@@ -56,7 +60,12 @@ class ComposePostActivity : AppCompatActivity() {
     private lateinit var thumbGrid: LinearLayout
     private lateinit var addTile: LinearLayout
     private lateinit var publishBtn: TextView
-    private var chosen = "考研互助"
+    private lateinit var linkBox: LinearLayout
+    // 关联的资料库资料（空串表示不挂）
+    private var linkId = ""
+    private var linkTitle = ""
+    private var pickerDlg: BottomSheetDialog? = null
+    private var chosen = "学习互助"
     private var submitting = false
 
     private val executor = Executors.newSingleThreadExecutor()
@@ -187,11 +196,231 @@ class ComposePostActivity : AppCompatActivity() {
         }
         body.addView(input, LinearLayout.LayoutParams(MP, WC))
 
+        // 关联资料（选填）：从资料库挑一份挂在动态上
+        body.addView(section("关联资料（选填）", top = 22f), LinearLayout.LayoutParams(MP, WC))
+        linkBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(linkBox, LinearLayout.LayoutParams(MP, WC))
+        renderLinkBox()
+
         // 图片
         body.addView(section("图片（最多 9 张）", top = 22f), LinearLayout.LayoutParams(MP, WC))
         thumbGrid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(thumbGrid, LinearLayout.LayoutParams(MP, WC))
         renderThumbs()
+    }
+
+    // ------------------------------------------------------------ 关联资料
+
+    private fun renderLinkBox() {
+        linkBox.removeAllViews()
+        if (linkId.isNotEmpty()) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(sdpI(12f), sdpI(12f), sdpI(12f), sdpI(12f))
+                background = Ui.rounded(this@ComposePostActivity, Ui.color(this@ComposePostActivity, R.color.seg_track), 12f)
+            }
+            row.addView(TextView(this).apply {
+                text = "资料"
+                textSize = 10f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(Pal.onInk(this@ComposePostActivity))
+                background = Ui.rounded(this@ComposePostActivity, Pal.ink(this@ComposePostActivity), 10f)
+            }, LinearLayout.LayoutParams(sdpI(38f), sdpI(38f)))
+
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(sdpI(10f), 0, 0, 0)
+            }
+            col.addView(TextView(this).apply {
+                text = "《$linkTitle》"
+                textSize = 14f
+                setTextColor(Pal.ink(this@ComposePostActivity))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            col.addView(TextView(this).apply {
+                text = "发布后点这条动态里的资料卡片，可直接跳去资料库查看"
+                textSize = 10.5f
+                setTextColor(Pal.ink3(this@ComposePostActivity))
+                setPadding(0, sdpI(3f), 0, 0)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, WC, 1f))
+
+            row.addView(smallAction("更换") { openLibraryPicker() })
+            row.addView(smallAction("清除") {
+                linkId = ""
+                linkTitle = ""
+                renderLinkBox()
+            })
+            linkBox.addView(row, LinearLayout.LayoutParams(MP, WC))
+        } else {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(sdpI(12f), sdpI(10f), sdpI(12f), sdpI(10f))
+                background = Ui.rounded(this@ComposePostActivity, Ui.color(this@ComposePostActivity, R.color.seg_track), 12f)
+            }
+            row.addView(TextView(this).apply {
+                text = "可从资料库挑一份资料挂在这条动态上"
+                textSize = 12f
+                setTextColor(Pal.ink3(this@ComposePostActivity))
+            }, LinearLayout.LayoutParams(0, WC, 1f))
+            row.addView(TextView(this).apply {
+                text = "选资料"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(Pal.ink(this@ComposePostActivity))
+                background = Ui.rounded(
+                    this@ComposePostActivity, Color.TRANSPARENT, 999f,
+                    1.4f, Pal.ink(this@ComposePostActivity), withStroke = true,
+                )
+                setPadding(sdpI(14f), sdpI(8f), sdpI(14f), sdpI(8f))
+                isClickable = true
+                setOnClickListener { openLibraryPicker() }
+                pressFeedback(0.95f)
+            }, LinearLayout.LayoutParams(WC, WC).apply { leftMargin = sdpI(10f) })
+            linkBox.addView(row, LinearLayout.LayoutParams(MP, WC))
+        }
+    }
+
+    private fun smallAction(label: String, onClick: () -> Unit): TextView =
+        TextView(this).apply {
+            text = label
+            textSize = 12f
+            setTextColor(Pal.ink2(this@ComposePostActivity))
+            setPadding(sdpI(8f), sdpI(6f), sdpI(8f), sdpI(6f))
+            isClickable = true
+            setOnClickListener { onClick() }
+            pressFeedback(0.94f)
+        }
+
+    /** 资料选择弹层：先展示本地缓存，后台同步一次服务端；列表有变化且弹层还开着就重建 */
+    private fun openLibraryPicker() {
+        pickerDlg?.dismiss()
+        val snapshot = LibraryStore.list(this)
+        val dlg = buildPickerDialog(snapshot)
+        pickerDlg = dlg
+        dlg.setOnDismissListener { if (pickerDlg === dlg) pickerDlg = null }
+        dlg.show()
+        executor.execute {
+            val fresh = try {
+                LibraryStore.refresh(this)
+            } catch (_: Exception) {
+                return@execute
+            }
+            val changed = fresh.filter { !it.sample } != snapshot.filter { !it.sample }
+            if (!changed) return@execute
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                if (pickerDlg === dlg && dlg.isShowing) {
+                    dlg.dismiss()
+                    openLibraryPicker()
+                }
+            }
+        }
+    }
+
+    private fun buildPickerDialog(items: List<LibraryStore.LibraryItem>): BottomSheetDialog {
+        val dlg = BottomSheetDialog(this, R.style.SheetDialog)
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(sdpI(20f), sdpI(16f), sdpI(20f), sdpI(24f))
+        }
+
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(TextView(this).apply {
+            text = "从资料库选资料"
+            textSize = 17f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Pal.ink(this@ComposePostActivity))
+        }, LinearLayout.LayoutParams(0, WC, 1f))
+        head.addView(TextView(this).apply {
+            text = "关闭"
+            textSize = 13f
+            setTextColor(Pal.ink2(this@ComposePostActivity))
+            setPadding(sdpI(10f), sdpI(6f), sdpI(4f), sdpI(6f))
+            isClickable = true
+            setOnClickListener { dlg.dismiss() }
+        })
+        box.addView(head, LinearLayout.LayoutParams(MP, WC))
+        box.addView(TextView(this).apply {
+            text = "选中后，发布动态会附上这份资料的入口，读者点击卡片即可查看资料详情"
+            textSize = 12f
+            setTextColor(Pal.ink3(this@ComposePostActivity))
+            setLineSpacing(0f, 1.45f)
+            setPadding(0, sdpI(6f), 0, sdpI(8f))
+        }, LinearLayout.LayoutParams(MP, WC))
+
+        items.forEach { lib ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(sdpI(4f), sdpI(10f), sdpI(4f), sdpI(10f))
+                isClickable = true
+                setOnClickListener {
+                    linkId = lib.id
+                    linkTitle = lib.title
+                    renderLinkBox()
+                    dlg.dismiss()
+                }
+                pressFeedback(0.97f)
+            }
+            row.addView(TextView(this).apply {
+                text = LibraryStore.extOf(lib.fileName)
+                textSize = 10f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(Pal.ink(this@ComposePostActivity))
+                background = Ui.rounded(this@ComposePostActivity, Ui.color(this@ComposePostActivity, R.color.seg_track), 10f)
+            }, LinearLayout.LayoutParams(sdpI(36f), sdpI(36f)))
+
+            val col = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(sdpI(10f), 0, 0, 0)
+            }
+            col.addView(TextView(this).apply {
+                text = lib.title
+                textSize = 14f
+                setTextColor(Pal.ink(this@ComposePostActivity))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            col.addView(TextView(this).apply {
+                text = lib.category + " · " + lib.uploader + (if (lib.sample) " · 示例" else "")
+                textSize = 10.5f
+                setTextColor(Pal.ink3(this@ComposePostActivity))
+                setPadding(0, sdpI(3f), 0, 0)
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            row.addView(col, LinearLayout.LayoutParams(0, WC, 1f))
+
+            if (linkId == lib.id) {
+                row.addView(TextView(this).apply {
+                    text = "已选"
+                    textSize = 11f
+                    setTextColor(Pal.onInk(this@ComposePostActivity))
+                    setPadding(sdpI(8f), sdpI(3f), sdpI(8f), sdpI(3f))
+                    background = Ui.rounded(this@ComposePostActivity, Pal.ink(this@ComposePostActivity), 999f)
+                })
+            }
+            box.addView(row, LinearLayout.LayoutParams(MP, WC))
+        }
+
+        val scroll = NestedScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(box)
+        }
+        dlg.setContentView(scroll)
+        return dlg
     }
 
     private fun buildFooter(): View {
@@ -316,7 +545,8 @@ class ComposePostActivity : AppCompatActivity() {
                 }
                 val ownerId = AuthStore.email(this).ifBlank { "anonymous" }
                 val name = AuthStore.displayName(this).ifBlank { AuthStore.email(this).substringBefore('@') }
-                CirclesApi.publish(chosen, text, name, ownerId, urls)
+                val content = LibraryStore.attachLink(text, linkId, linkTitle)
+                CirclesApi.publish(chosen, content, name, ownerId, urls)
                 runOnUiThread {
                     submitting = false
                     setResult(RESULT_PUBLISHED)

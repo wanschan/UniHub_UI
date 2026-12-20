@@ -31,6 +31,8 @@ object Plugins {
     const val ID_GRADES = "grades"        // 成绩单（网页启动器 → GradesActivity）
     const val ID_HOMEWORK = "homework"    // 学习通作业（网页启动器 → HomeworkActivity）
     const val ID_VIRTUALLOCATION = "virtuallocation" // 虚拟定位（网页启动器 → VirtualLocationActivity）
+    /** 内置插件：资料库（app 内原生页面，随 app 提供，不走远端插件仓库） */
+    const val ID_LIBRARY = "library"
 
     /** 已从在线仓库下架的插件：老用户 SP 里可能还留着，syncRemote / purgeRemoved 时清掉 */
     private val REMOVED_IDS = setOf("notes", "countdown", "timetable")
@@ -45,17 +47,28 @@ object Plugins {
     )
 
     /**
-     * 内置插件目录：固定为空。
+     * 内置插件目录：随 app 提供，始终视为已安装，不可卸载。
      *
      * 之前打包进 APK 的原生功能（门锁 / 地图 / 取件码 / 成绩 / 学习通作业 / 开发者测试）
      * 已统一改成「在线插件仓库的网页启动器」：入口与说明从线上 manifest 下载到
      * filesDir，用户从插件库「获取」后才登记到 [remoteCatalog] 并出现在首页。
      * 没有下载过入口 HTML 时，这几个 id 不在任何目录里，首页不会出现、也不会被路由。
      * ID_* 常量保留只作 id / 白名单标识，不再代表「可本地直接安装的内置插件」。
+     *
+     * 唯一常驻内置的是资料库（[ID_LIBRARY]）：功能全在 APK 内，对应鸿蒙 Plugins.BUILTINS。
      */
-    val BUILTIN: Map<String, Plugin> = emptyMap()
+    val BUILTIN: Map<String, Plugin> = mapOf(
+        ID_LIBRARY to Plugin(
+            id = ID_LIBRARY,
+            name = "资料库",
+            desc = "十二大学科门类 · 同学共享资料",
+            icon = "library",
+            tone = "sage",
+            remote = false,
+        ),
+    )
 
-    /** 兼容旧引用：始终等于 [BUILTIN]（空） */
+    /** 兼容旧引用 */
     val CATALOG: Map<String, Plugin> get() = BUILTIN
 
     /** 远程网页插件的展示信息缓存（进程内），由 [syncRemote] 从 SP 回填 */
@@ -137,8 +150,9 @@ object Plugins {
         sp(ctx).edit(commit = true) { putString(KEY_REMOTE, root.toString()) }
     }
 
-    /** 是否远程网页插件（决定走 WebPluginActivity 还是原生路由） */
+    /** 是否远程网页插件（决定走 WebPluginActivity 还是原生路由）；内置插件固定为 false */
     fun isRemote(ctx: Context, id: String): Boolean {
+        if (BUILTIN.containsKey(id)) return false
         syncRemote(ctx)
         return remoteCatalog[id]?.remote == true
     }
@@ -152,12 +166,14 @@ object Plugins {
     /** 只按 id 取名字（无 Context 的兜底路径，如 HomeGroups.title） */
     fun nameOf(id: String): String = BUILTIN[id]?.name ?: remoteCatalog[id]?.name ?: id
 
-    /** 已安装的插件 id（过滤掉目录里不存在的旧数据） */
+    /** 已安装的插件 id：内置插件在前，其后为已获取的远程插件（过滤掉目录里不存在的旧数据） */
     fun installed(ctx: Context): List<String> {
         val all = catalog(ctx)
-        val saved = sp(ctx).getString(KEY_INSTALLED, null) ?: return defaultInstalled()
+        val out = BUILTIN.keys.toMutableList()
+        val saved = sp(ctx).getString(KEY_INSTALLED, null) ?: return out
         val ids = saved.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-        return ids.filter { it in all }
+        ids.forEach { if (it in all && it !in out) out.add(it) }
+        return out
     }
 
     fun isInstalled(ctx: Context, id: String): Boolean = id in installed(ctx)
@@ -171,6 +187,7 @@ object Plugins {
     }
 
     fun uninstall(ctx: Context, id: String) {
+        if (BUILTIN.containsKey(id)) return
         val cur = installed(ctx).filter { it != id }
         sp(ctx).edit(commit = true) { putString(KEY_INSTALLED, cur.joinToString(",")) }
         remoteCatalog.remove(id)
@@ -184,9 +201,4 @@ object Plugins {
         sp(ctx).edit(commit = true) { putString(KEY_REMOTE, root.toString()) }
         PluginRepo.remove(ctx, id)
     }
-
-    /**
-     * 默认预装：无。所有插件都需从插件库「获取」后才出现。
-     */
-    private fun defaultInstalled(): List<String> = emptyList()
 }

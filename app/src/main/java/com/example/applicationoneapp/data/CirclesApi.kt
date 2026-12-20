@@ -87,13 +87,33 @@ object CirclesApi {
     private fun post(path: String, body: JSONObject, prefer: String = "return=minimal"): String =
         request("POST", path, body.toString(), prefer)
 
+    /** 圈子名称统一：旧数据里的「考研互助」视作改名后的「学习互助」 */
+    fun normalizeCircle(name: String): String {
+        val s = name.trim()
+        return if (s == "考研互助") "学习互助" else s
+    }
+
+    /** 某圈子在库里可能存在的历史名称（改名前后的值都查） */
+    private fun circleAliases(name: String): List<String> {
+        val s = name.trim()
+        return if (s == "学习互助") listOf("学习互助", "考研互助") else listOf(s)
+    }
+
     /** 拉动态列表。circle 为空表示全部；sort = latest | hot；ownerId 用于返回「我是否点过赞」 */
     fun listPosts(circle: String?, sort: String, ownerId: String = "", limit: Int = 30, offset: Int = 0): List<RemotePost> {
         val qs = StringBuilder("select=*")
         qs.append("&order=")
         qs.append(if (sort == "hot") "like_count.desc,created_at.desc" else "created_at.desc")
         qs.append("&limit=").append(limit).append("&offset=").append(offset)
-        if (!circle.isNullOrBlank()) qs.append("&circle=eq.").append(enc(circle))
+        if (!circle.isNullOrBlank()) {
+            val cName = normalizeCircle(circle)
+            val aliases = circleAliases(cName)
+            if (aliases.size == 1) {
+                qs.append("&circle=eq.").append(enc(aliases[0]))
+            } else {
+                qs.append("&circle=in.(").append(enc(aliases.joinToString(",") { "\"$it\"" })).append(")")
+            }
+        }
 
         val rows = JSONArray(request("GET", "/circles_posts?$qs"))
         val posts = parsePosts(rows)
@@ -127,7 +147,7 @@ object CirclesApi {
             out.add(
                 RemotePost(
                     id = o.optLong("id"),
-                    circle = o.optString("circle"),
+                    circle = normalizeCircle(o.optString("circle")),
                     authorName = o.optString("author_name"),
                     ownerId = o.optString("owner_id"),
                     content = o.optString("content"),

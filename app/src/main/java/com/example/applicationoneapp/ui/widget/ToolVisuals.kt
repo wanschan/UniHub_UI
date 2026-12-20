@@ -35,6 +35,7 @@ object ToolVisuals {
         Plugins.ID_DEVTEST -> R.drawable.ic_course
         Plugins.ID_HOMEWORK -> R.drawable.ic_service_homework
         Plugins.ID_VIRTUALLOCATION -> R.drawable.ic_tool_geo
+        Plugins.ID_LIBRARY -> R.drawable.ic_book
         else -> Plugins.catalog(ctx)[id]?.let { iconOfRemote(it.icon) } ?: R.drawable.ic_tool_map
     }
 
@@ -56,6 +57,7 @@ object ToolVisuals {
         Plugins.ID_DEVTEST -> R.color.tint_sage_bg to R.color.tint_sage_fg
         Plugins.ID_HOMEWORK -> R.color.tint_sand_bg to R.color.tint_sand_fg
         Plugins.ID_VIRTUALLOCATION -> R.color.tint_clay_bg to R.color.tint_clay_fg
+        Plugins.ID_LIBRARY -> R.color.tint_sage_bg to R.color.tint_sage_fg
         else -> Plugins.catalog(ctx)[id]?.let { tintOfRemote(it.tone) }
             ?: (R.color.tint_blue_bg to R.color.tint_blue_fg)
     }
@@ -70,6 +72,7 @@ object ToolVisuals {
         "grade" -> R.drawable.ic_service_grades
         "homework" -> R.drawable.ic_service_homework
         "geo" -> R.drawable.ic_tool_geo
+        "library" -> R.drawable.ic_book
         else -> R.drawable.ic_tool_map
     }
 

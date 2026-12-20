@@ -2,10 +2,12 @@ package com.example.applicationoneapp.ui.page
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Typeface
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -23,6 +25,8 @@ import com.example.applicationoneapp.common.Ui
 import com.example.applicationoneapp.common.Ui.dpF
 import com.example.applicationoneapp.common.Ui.mono
 import com.example.applicationoneapp.data.CirclesApi
+import com.example.applicationoneapp.data.LibraryStore
+import com.example.applicationoneapp.ui.LibraryActivity
 import com.example.applicationoneapp.ui.widget.PageShell
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
@@ -53,7 +57,7 @@ class CirclesPage(
     )
 
     private val circles = listOf(
-        Circle("考研互助", "备考 · 资料 · 打卡", R.drawable.ic_book, R.color.tint_blue_bg, "#26374F", R.color.tint_blue_bg, R.color.tint_blue_fg),
+        Circle("学习互助", "学习 · 资料 · 打卡", R.drawable.ic_book, R.color.tint_blue_bg, "#26374F", R.color.tint_blue_bg, R.color.tint_blue_fg),
         Circle("二手书市", "教材 · 闲置 · 求购", R.drawable.ic_books, R.color.tint_sand_bg, "#6A530D", R.color.tint_sand_bg, R.color.tint_sand_fg),
         Circle("美食探店", "食堂 · 校外 · 避坑", R.drawable.ic_food, R.color.tint_clay_bg, "#7A3823", R.color.tint_clay_bg, R.color.tint_clay_fg),
         Circle("电竞开黑", "组队 · 赛事 · 心得", R.drawable.ic_gamepad, R.color.tint_sage_bg, "#255034", R.color.tint_sage_bg, R.color.tint_sage_fg),
@@ -376,12 +380,21 @@ class CirclesPage(
             pressFeedback(0.9f)
         })
 
+        val linked = LibraryStore.splitLink(post.content)
         card.addView(TextView(ctx).apply {
-            text = post.content
+            text = linked.body
             textSize = 14.5f
             setTextColor(Ui.color(ctx, R.color.ink_2))
             setLineSpacing(0f, 1.55f)
         })
+
+        // 关联的资料库资料
+        if (linked.itemId.isNotEmpty()) {
+            card.addView(
+                linkedCard(linked.itemId, linked.itemTitle),
+                LinearLayout.LayoutParams(MP, WC).apply { topMargin = ctx.sdpI(10f) },
+            )
+        }
 
         // 图片：显示首图（异步加载），多图显示张数角标
         if (post.images.isNotEmpty()) {
@@ -448,6 +461,64 @@ class CirclesPage(
         like.tag = Pair(likeIcon, likeCount)
         foot.addView(like)
         return card
+    }
+
+    /** 动态里挂的资料库资料卡片：点击带 openId 跳资料库，直接打开资料详情 */
+    private fun linkedCard(itemId: String, itemTitle: String): View {
+        val ctx = context
+        return LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(ctx.sdpI(10f), ctx.sdpI(9f), ctx.sdpI(10f), ctx.sdpI(9f))
+            background = Ui.rounded(ctx, Ui.color(ctx, R.color.seg_track), 12f)
+            isClickable = true
+            setOnClickListener { openLibrary(itemId) }
+            pressFeedback(0.97f)
+
+            addView(TextView(ctx).apply {
+                text = "资料"
+                textSize = 10f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(Pal.onInk(ctx))
+                background = Ui.rounded(ctx, Pal.ink(ctx), 9f)
+            }, LinearLayout.LayoutParams(ctx.sdpI(34f), ctx.sdpI(34f)))
+
+            val col = LinearLayout(ctx).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(ctx.sdpI(10f), 0, 0, 0)
+            }
+            col.addView(TextView(ctx).apply {
+                text = "《$itemTitle》"
+                textSize = 13f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(Pal.ink(ctx))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            col.addView(TextView(ctx).apply {
+                text = "资料库 · 点击查看"
+                textSize = 10.5f
+                setTextColor(Ui.color(ctx, R.color.ink_3))
+                setPadding(0, ctx.sdpI(3f), 0, 0)
+            })
+            addView(col, LinearLayout.LayoutParams(0, WC, 1f))
+
+            addView(TextView(ctx).apply {
+                text = "→"
+                textSize = 14f
+                setTextColor(Ui.color(ctx, R.color.ink_3))
+            }, LinearLayout.LayoutParams(WC, WC).apply { leftMargin = ctx.sdpI(6f) })
+        }
+    }
+
+    private fun openLibrary(id: String) {
+        val ctx = context
+        val intent = Intent(ctx, LibraryActivity::class.java).apply {
+            putExtra(LibraryActivity.EXTRA_OPEN_ID, id)
+        }
+        ctx.startActivity(intent)
+        (ctx as? android.app.Activity)?.overridePendingTransition(R.anim.route_in, R.anim.route_out)
     }
 
     private fun friendlyTime(iso: String): String {

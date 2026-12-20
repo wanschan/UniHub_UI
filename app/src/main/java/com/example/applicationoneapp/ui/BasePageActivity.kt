@@ -30,6 +30,7 @@ abstract class BasePageActivity : AppCompatActivity() {
 
     protected lateinit var content: LinearLayout
     protected val dark: Boolean get() = ThemePrefs.isDark(this)
+    private var subtitleView: TextView? = null
 
     abstract fun pageTitle(): String
 
@@ -37,6 +38,16 @@ abstract class BasePageActivity : AppCompatActivity() {
 
     /** 子类往这里堆内容 */
     abstract fun buildContent(container: LinearLayout)
+
+    /** 顶栏右侧操作文案（如资料库的「上传」）；空表示没有 */
+    protected open fun headerActionLabel(): String? = null
+
+    protected open fun onHeaderAction() {}
+
+    /** 动态刷新顶栏副标题（例如资料库上传后更新份数） */
+    protected fun updateSubtitle(text: String) {
+        subtitleView?.text = text
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         ThemePrefs.apply(this)
@@ -109,13 +120,28 @@ abstract class BasePageActivity : AppCompatActivity() {
                 setTextColor(Pal.ink(this@BasePageActivity))
                 includeFontPadding = false
             })
-            addView(TextView(this@BasePageActivity).apply {
+            val sub = TextView(this@BasePageActivity).apply {
                 text = pageSubtitle()
                 textSize = 11.5f
                 setTextColor(Pal.ink3(this@BasePageActivity))
                 setPadding(0, sdpI(4f), 0, 0)
-            })
+            }
+            subtitleView = sub
+            addView(sub)
         }, LinearLayout.LayoutParams(0, WC, 1f))
+
+        val action = headerActionLabel()
+        if (!action.isNullOrBlank()) {
+            bar.addView(TextView(this).apply {
+                text = action
+                textSize = 13f
+                setTextColor(Pal.ink2(this@BasePageActivity))
+                setPadding(sdpI(8f), sdpI(8f), sdpI(4f), sdpI(8f))
+                isClickable = true
+                setOnClickListener { onHeaderAction() }
+                pressFeedback(0.92f)
+            }, LinearLayout.LayoutParams(WC, WC))
+        }
 
         return bar
     }

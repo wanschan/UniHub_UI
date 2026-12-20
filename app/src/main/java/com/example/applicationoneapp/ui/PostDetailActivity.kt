@@ -1,11 +1,13 @@
 package com.example.applicationoneapp.ui
 
 import android.annotation.SuppressLint
+import android.content.Intent
 import android.graphics.BitmapFactory
 import android.graphics.Color
 import android.graphics.Outline
 import android.graphics.Typeface
 import android.os.Bundle
+import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
 import android.view.ViewOutlineProvider
@@ -26,6 +28,7 @@ import com.example.applicationoneapp.common.ThemePrefs
 import com.example.applicationoneapp.common.Ui
 import com.example.applicationoneapp.common.Ui.mono
 import com.example.applicationoneapp.data.CirclesApi
+import com.example.applicationoneapp.data.LibraryStore
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
 import org.json.JSONArray
@@ -61,6 +64,7 @@ class PostDetailActivity : AppCompatActivity() {
     )
 
     private val circleColors = mapOf(
+        "学习互助" to (R.color.tint_blue_bg to R.color.tint_blue_fg),
         "考研互助" to (R.color.tint_blue_bg to R.color.tint_blue_fg),
         "二手书市" to (R.color.tint_sand_bg to R.color.tint_sand_fg),
         "美食探店" to (R.color.tint_clay_bg to R.color.tint_clay_fg),
@@ -138,7 +142,7 @@ class PostDetailActivity : AppCompatActivity() {
             }
             CirclesApi.RemotePost(
                 id = o.optLong("id"),
-                circle = o.optString("circle"),
+                circle = CirclesApi.normalizeCircle(o.optString("circle")),
                 authorName = o.optString("authorName"),
                 ownerId = o.optString("ownerId"),
                 content = o.optString("content"),
@@ -244,13 +248,22 @@ class PostDetailActivity : AppCompatActivity() {
         }, LinearLayout.LayoutParams(WC, WC).apply { topMargin = sdpI(14f) })
 
         // 正文
+        val linked = LibraryStore.splitLink(p.content)
         card.addView(TextView(this).apply {
-            text = p.content
+            text = linked.body
             textSize = 16f
             setTextColor(Pal.ink(this@PostDetailActivity))
             setLineSpacing(0f, 1.6f)
             setPadding(0, sdpI(12f), 0, 0)
         }, LinearLayout.LayoutParams(MP, WC))
+
+        // 关联的资料库资料
+        if (linked.itemId.isNotEmpty()) {
+            card.addView(
+                linkedCard(linked.itemId, linked.itemTitle),
+                LinearLayout.LayoutParams(MP, WC).apply { topMargin = sdpI(12f) },
+            )
+        }
 
         // 图片：多图横排叠加（选中居中放大提亮、两侧缩小压暗），点图放大全屏
         if (p.images.isNotEmpty()) {
@@ -280,6 +293,61 @@ class PostDetailActivity : AppCompatActivity() {
         }
         likeView.addView(likeCountView)
         card.addView(likeView, LinearLayout.LayoutParams(WC, WC).apply { topMargin = sdpI(12f) })
+    }
+
+    /** 关联的资料库资料卡片：点击带 openId 跳资料库，直接打开对应资料详情 */
+    private fun linkedCard(itemId: String, itemTitle: String): View {
+        return LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(sdpI(12f), sdpI(10f), sdpI(12f), sdpI(10f))
+            background = Ui.rounded(this@PostDetailActivity, Ui.color(this@PostDetailActivity, R.color.seg_track), 12f)
+            isClickable = true
+            setOnClickListener { openLibrary(itemId) }
+            pressFeedback(0.97f)
+
+            addView(TextView(this@PostDetailActivity).apply {
+                text = "资料"
+                textSize = 10.5f
+                typeface = Typeface.create("sans-serif", Typeface.BOLD)
+                gravity = Gravity.CENTER
+                setTextColor(Pal.onInk(this@PostDetailActivity))
+                background = Ui.rounded(this@PostDetailActivity, Pal.ink(this@PostDetailActivity), 10f)
+            }, LinearLayout.LayoutParams(sdpI(38f), sdpI(38f)))
+
+            val col = LinearLayout(this@PostDetailActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(sdpI(10f), 0, 0, 0)
+            }
+            col.addView(TextView(this@PostDetailActivity).apply {
+                text = "《$itemTitle》"
+                textSize = 14f
+                typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+                setTextColor(Pal.ink(this@PostDetailActivity))
+                maxLines = 1
+                ellipsize = TextUtils.TruncateAt.END
+            })
+            col.addView(TextView(this@PostDetailActivity).apply {
+                text = "资料库 · 点击查看资料详情"
+                textSize = 10.5f
+                setTextColor(Pal.ink3(this@PostDetailActivity))
+                setPadding(0, sdpI(3f), 0, 0)
+            })
+            addView(col, LinearLayout.LayoutParams(0, WC, 1f))
+
+            addView(TextView(this@PostDetailActivity).apply {
+                text = "→"
+                textSize = 15f
+                setTextColor(Pal.ink3(this@PostDetailActivity))
+            }, LinearLayout.LayoutParams(WC, WC).apply { leftMargin = sdpI(6f) })
+        }
+    }
+
+    private fun openLibrary(id: String) {
+        startActivity(Intent(this, LibraryActivity::class.java).apply {
+            putExtra(LibraryActivity.EXTRA_OPEN_ID, id)
+        })
+        overridePendingTransition(R.anim.route_in, R.anim.route_out)
     }
 
     private fun buildActions(): View {

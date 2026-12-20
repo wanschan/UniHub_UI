@@ -19,6 +19,31 @@ UniHub 的每一次更新都有一个可读、可排序的编号，规则如下�
 
 ---
 
+## 26w51f · 2026-12-20
+
+> 一句话：跟上鸿蒙版新增「资料库」插件与内置 PDF 查看器，圈子发动态可关联资料库条目；资料上传改走 Supabase 服务端，跨设备点资料卡片也能打开。
+
+### 新增
+
+- **资料库插件**（`data/LibraryStore.kt` + `ui/LibraryActivity.kt`）：十二大学科门类 + 24 份示例资料，分类筛选、上传弹层（`OpenDocument` 选取文件）、详情弹层、本人可删；作为常驻内置插件注册（`Plugins.ID_LIBRARY`），首页 / 总览 / 插件列表直达。
+- **资料库服务端存储**（`data/LibraryRemote.kt`）：文件本体流式上传到 Supabase Storage public bucket `library`，元数据写入 `public.library_items`；本机 `SharedPreferences` + `filesDir/library` 仅作缓存。其他设备打开资料时按 `file_url` 下载（`.part` 临时文件 → 改名），本人删除同时删表行与 Storage 对象。
+- **内置 PDF 查看器**（`ui/PdfViewerActivity.kt`）：Android 原生 `PdfRenderer`，纵向连续页、只渲染视口附近页面并回收远处 `Bitmap`，底栏页码 / 50%–400% 缩放；远程资料本地无缓存时自动下载后再渲染。
+- **圈子关联资料**（`ComposePostActivity` / `CirclesPage` / `PostDetailActivity`）：发布动态时可从资料库挑一份资料挂上，正文追加 `\n\n[unihub:library] 标题 | unihub://library/<id>`（不改圈子表结构）；动态流与详情显示资料卡片，点击带 `id` 跳资料库并直接打开详情。
+- **服务端建表脚本**（`supabase/migrations/20261220140000_library_items.sql`）：`public.library_items` 表、RLS 策略、`library` bucket 与 Storage 策略；配套检查脚本 `tools/check_supabase_library.py`（校验表存在 + bucket 可写可删）。
+
+### 改进
+
+- **圈子分类更名**：`考研互助` → `学习互助`；查询时同时兼容历史 `考研互助` 数据（`CirclesApi.normalizeCircle` / `circleAliases`），旧动态不丢。
+- **插件体系**：`Plugins.BUILTIN` 常驻内置资料库（始终已安装、不可卸载），其余插件仍从在线插件库获取、不默认预装。
+- **BasePageActivity** 顶栏支持右侧操作按钮（资料库「上传」）；新增 `FileProvider`（`${applicationId}.fileprovider`）供非 PDF 资料下载后外部打开。
+
+### 已知问题
+
+- 资料库依赖 Supabase 表与 bucket；首次部署需在 Supabase SQL Editor 运行 `supabase/migrations/20261220140000_library_items.sql`。
+- 旧版本机上传的资料 `fileUrl` 为空，仅本机可见，需重新上传后才会进入服务端。
+
+---
+
 ## 26w51e · 2026-12-17
 
 > 一句话：首页右上角新增 AI 助手入口，接入 DeepSeek 流式对话；入场是四周浮现的彩色跑马灯 + 由重到轻的震动，发消息前面板半透明、发出后才落聊天框。

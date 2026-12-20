@@ -53,6 +53,8 @@ object ItemRouter {
             )
             HomeGroups.ITEM_PACKAGE -> hint(ctx, onHint, "取件码 · 即将开放")
             HomeGroups.ITEM_GEO -> start(ctx, Intent(ctx, VirtualLocationActivity::class.java))
+            // 内置插件：资料库（原生页面，随 app 提供）
+            Plugins.ID_LIBRARY -> start(ctx, Intent(ctx, LibraryActivity::class.java))
             // 旧原生功能（门锁/地图/取件码/成绩/学习通作业/开发者测试）没有本地直连路由：
             // 它们只能作为在线插件仓库的网页启动器，从插件库获取后由
             // WebPluginActivity.openNative 白名单调起。
