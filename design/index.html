@@ -3,7 +3,7 @@
 <head data-page-node-id="FHrkv54Ffw5NQQDBfTgMTz">
 <meta charset="utf-8" data-page-node-id="IXR008CuGki8aO3WPSRSqd">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" data-page-node-id="h4JTPCgBv61Cj5nfZOeIYD">
-<title>校园通 · 便捷校园生活 Demo</title>
+<title>校联 · 便捷校园生活 Demo</title>
 <style>
   :root{
     --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
@@ -972,7 +972,7 @@
             </button>
             <div class="me-more" id="meMore">
               <div class="me-more__inner">
-                <button class="me-sub" data-me="about">关于 CampusLink <span>›</span></button>
+                <button class="me-sub" data-me="about">关于 UniHub <span>›</span></button>
                 <button class="me-sub" data-me="privacy">个人信息收集清单 <span>›</span></button>
                 <button class="me-sub" data-me="contact">联系我们 <span>›</span></button>
               </div>
@@ -1398,11 +1398,11 @@ meMoreBtn.addEventListener('click', () => {
 function openAbout(){
   showSheet(`
     <div class="sheet__bar"></div>
-    <h3>关于 CampusLink</h3>
+    <h3>关于 UniHub</h3>
     <div class="about">
-      <div class="about__mark">CL</div>
+      <div class="about__mark">U</div>
       <div>
-        <p class="about__name">CampusLink</p>
+        <p class="about__name">UniHub</p>
         <p class="about__ver">VERSION 1.4.0 · BUILD 2026.06</p>
       </div>
     </div>
@@ -1448,14 +1448,14 @@ function openContact(){
     <h3>联系我们</h3>
     <p class="sheet__sub">工作日 9:00 – 18:00 内回复，周末可能慢一些</p>
     <div class="contact">
-      <div class="contact__row"><span>客服邮箱</span><span>hi@campuslink.app</span></div>
-      <div class="contact__row"><span>微信公众号</span><span>CampusLink</span></div>
+      <div class="contact__row"><span>客服邮箱</span><span>hi@unihub.app</span></div>
+      <div class="contact__row"><span>微信公众号</span><span>UniHub</span></div>
       <div class="contact__row"><span>线下服务站</span><span>图书馆 B1 · 12 号</span></div>
     </div>
     <button class="sheet__cta" id="mailBtn">复制客服邮箱</button>
   `);
   document.getElementById('mailBtn').addEventListener('click', () => {
-    try { navigator.clipboard.writeText('hi@campuslink.app'); } catch (e) {}
+    try { navigator.clipboard.writeText('hi@unihub.app'); } catch (e) {}
     toast('邮箱已复制');
   });
 }
@@ -1471,7 +1471,7 @@ let pick = 12;
 function openSponsor(){
   showSheet(`
     <div class="sheet__bar"></div>
-    <h3>赞助 CampusLink</h3>
+    <h3>赞助 UniHub</h3>
     <p class="sheet__sub">服务器和域名都是自己掏钱，赞助会全部用在维持服务上</p>
     <div class="sponsor" id="sponsorGrid">
       ${SPONSOR.map(s => `<button data-amount="${s.amount}">¥${s.amount}<span>${s.label}</span></button>`).join('')}

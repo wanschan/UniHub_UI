@@ -101,7 +101,7 @@ def ensure_repo():
         return
     st, d = req(f'{API}/user/repos', 'POST', {
         'name': REPO,
-        'description': 'UniHub · 校园通 项目介绍页（GitHub Pages）',
+        'description': 'UniHub · 校联 项目介绍页（GitHub Pages）',
         'homepage': SITE,
         'private': False,
         'has_issues': False,

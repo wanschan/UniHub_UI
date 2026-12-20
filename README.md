@@ -1,6 +1,6 @@
 <div align="center">
 
-# UniHub · 校园通
+# UniHub · 校联
 
 **一个 100% 原生 Kotlin、零 Layout XML 的校园生活 App**
 
