@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "UniHub_UI"
+rootProject.name = "UniHub_Android"
 include(":app")

@@ -432,7 +432,7 @@ Brevo 的 API Key 写在 `local.properties`（已被 `.gitignore` 排除），Gr
 ## 项目结构
 
 ```
-UniHub_UI/
+UniHub_Android/
 ├── app/
 │   ├── src/main/
 │   │   ├── java/com/example/applicationoneapp/

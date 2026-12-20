@@ -13,7 +13,7 @@ import sys
 import urllib.request
 
 OWNER = "wanschan"
-REPO = "UniHub_UI"
+REPO = "UniHub_Android"
 BRANCH = "main"
 
 # ---- 取 PAT ----
