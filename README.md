@@ -2,7 +2,7 @@
 
 # UniHub · 校联
 
-**一个 100% 原生 Kotlin、零 Layout XML 的校园生活 App**
+**一个 100% 原生 Kotlin、界面零 Layout XML 的校园生活 App**
 
 课程表 · NFC 打卡 · 扫码直达 · 校园圈子 · 订阅会员 · 邮箱验证码登录 · 3D 实景校区
 
@@ -10,7 +10,7 @@
 ![minSdk](https://img.shields.io/badge/minSdk-24-3DDC84?logo=android&logoColor=white)
 ![targetSdk](https://img.shields.io/badge/targetSdk-37-3DDC84?logo=android&logoColor=white)
 ![No XML](https://img.shields.io/badge/Layout-XML%20Free-E8663A)
-![version](https://img.shields.io/badge/version-26w50b-E8663A)
+![version](https://img.shields.io/badge/version-26w51f-E8663A)
 ![License](https://img.shields.io/badge/License-未声明-lightgrey)
 
 </div>
@@ -31,13 +31,13 @@ UniHub 是一个校园生活类 App 的高保真实现。它先有一份纯 HTML
 
 与常见的「WebView 套壳」做法不同，除「实景地图」这一页要用 WebView 承载 three.js 的 3D 场景外，其余每一寸界面都是真实的 Android View：
 
-- **没有一行 layout XML**——整棵 View 树在 Kotlin 里搭出来，尺寸、圆角、间距、阴影全部代码化
-- **自定义 View 绘制**——开屏的墨色晕染、扫码框的往复扫描线、课表网格线都是 `onDraw` 画出来的
+- **界面没有 layout XML**——整棵 View 树在 Kotlin 里搭出来，尺寸、圆角、间距、阴影全部代码化（`res/layout` 里只留了一份通知栏「流体云」卡片 `notification_fluid_cloud.xml`）
+- **自定义 View 绘制**——登录页的墨色晕染、扫码框的往复扫描线、课表网格线都是 `onDraw` 画出来的
 - **原生动效**——`ValueAnimator` + 三次贝塞尔缓动复刻原型的时间轴，不是 CSS transition 的近似
 - **跟随系统的亮暗主题**——`values/` 与 `values-night/` 双份色板，切换后立即生效并持久化
 - **真实登录流程**——邮箱收 6 位验证码才能进主界面，登录态落盘，重启免登录
 
-共 **4 014 行 Kotlin / 17 个源文件**，无第三方 UI 库（除 Material Components 与 AppCompat），网络层只有 `HttpURLConnection`。
+共 **23 297 行 Kotlin / 60 个主源文件**（`app/src/main` 下 `.kt` 合计），另有 4 个 JVM 测试源文件、**42 个单元测试**（课表 / 成绩 / 作业解析器，另含 1 个模板用例）；无第三方 UI 库（除 Material Components 与 AppCompat），网络层只有 `HttpURLConnection`。
 
 ---
 
@@ -47,29 +47,44 @@ UniHub 是一个校园生活类 App 的高保真实现。它先有一份纯 HTML
   <tr>
     <td align="center"><b>开屏</b><br/><img src="screenshots/00-splash.png" width="200"/></td>
     <td align="center"><b>登录引导</b><br/><img src="screenshots/01-login.png" width="200"/></td>
-    <td align="center"><b>首页 · 工具启动</b><br/><img src="screenshots/02-home.png" width="200"/></td>
+    <td align="center"><b>首页 · 总览</b><br/><img src="screenshots/02-home.png" width="200"/></td>
   </tr>
   <tr>
+    <td align="center"><b>首页 · 工具启动</b><br/><img src="screenshots/12-home-body.png" width="200"/></td>
     <td align="center"><b>课表</b><br/><img src="screenshots/03-timetable.png" width="200"/></td>
     <td align="center"><b>圈子</b><br/><img src="screenshots/04-circles.png" width="200"/></td>
+  </tr>
+  <tr>
     <td align="center"><b>我</b><br/><img src="screenshots/05-me.png" width="200"/></td>
+    <td align="center"><b>AI 助手</b><br/><img src="screenshots/13-ai.png" width="200"/></td>
+    <td align="center"><b>3D 实景校区</b><br/><img src="screenshots/14-campus.png" width="200"/></td>
   </tr>
 </table>
 
 <table>
   <tr>
-    <td align="center"><b>全局设置</b><br/><img src="screenshots/08-settings.png" width="200"/></td>
-    <td align="center"><b>常见问题</b><br/><img src="screenshots/07-faq.png" width="200"/></td>
-    <td align="center"><b>插件管理</b><br/><img src="screenshots/10-plugins.png" width="200"/></td>
+    <td align="center"><b>资料库</b><br/><img src="screenshots/17-library.png" width="200"/></td>
+    <td align="center"><b>内置 PDF 阅读器</b><br/><img src="screenshots/18-pdf.png" width="200"/></td>
+    <td align="center"><b>成绩单</b><br/><img src="screenshots/15-grades.png" width="200"/></td>
   </tr>
   <tr>
-    <td align="center"><b>赞助</b><br/><img src="screenshots/11-sponsor.png" width="200"/></td>
+    <td align="center"><b>学习通作业</b><br/><img src="screenshots/16-homework.png" width="200"/></td>
+    <td align="center"><b>插件库</b><br/><img src="screenshots/10-plugins.png" width="200"/></td>
+    <td align="center"><b>全局设置</b><br/><img src="screenshots/08-settings.png" width="200"/></td>
+  </tr>
+  <tr>
+    <td align="center"><b>常见问题</b><br/><img src="screenshots/07-faq.png" width="200"/></td>
+    <td align="center"><b>订阅服务</b><br/><img src="screenshots/11-subscription.png" width="200"/></td>
     <td align="center"><b>暗色 · 首页</b><br/><img src="screenshots/09-home-dark.png" width="200"/></td>
+  </tr>
+  <tr>
     <td align="center"><b>暗色 · 登录</b><br/><img src="screenshots/06-login-dark.png" width="200"/></td>
+    <td></td>
+    <td></td>
   </tr>
 </table>
 
-> 以上均为 1080 × 2400 模拟器实机截图，不是设计稿。
+> 以上均为 1240 × 2772 模拟器实机截图（Android 14），不是设计稿。
 
 ---
 
@@ -79,13 +94,13 @@ UniHub 是一个校园生活类 App 的高保真实现。它先有一份纯 HTML
 
 开屏动画（`LaunchActivity`）每次启动都播：
 
-- 深灰底中央一枚白色圆盘，先做一次呼吸缩放
-- 白盘以自身为圆心放大铺满整屏（约 700 ms，先慢后快）
-- 转场后四角浮起墨色晕染，`Hello` 先淡入、再上浮至标题位（缩到 64sp，与登录页标题同字号）
-- 停顿片刻后按登录态分流：已登录进主界面，未登录进登录页
+- 纯白底中央 Logo 淡入，并做一次呼吸缩放（0.94 → 1.06 → 1.0）
+- Logo 下方浮出 `UNIHUB` 字样
+- 开屏固定白底 + 深色状态栏 / 导航栏图标，不读亮暗主题
+- 约 1250 ms 后按登录态分流：已登录进主界面，未登录进登录页
 - 点击屏幕任意处可跳过动画
 
-登录（`LoginActivity`）只在未登录时出现，视觉上承接开屏的终点（白底、墨色晕染、顶部 `Hello`），所以转场是淡入而不是滑入：
+登录（`LoginActivity`）只在未登录时出现，承接开屏的白底（进入后展开墨色晕染、顶部 `Hello`），所以转场是淡入而不是滑入：
 
 - **两步式**：先填校园邮箱 → 再把收到的 6 位验证码填进去
 - 验证码 `SecureRandom` 生成，5 分钟有效、60 秒重发冷却、最多输错 5 次
@@ -95,14 +110,14 @@ UniHub 是一个校园生活类 App 的高保真实现。它先有一份纯 HTML
 
 ### 首页
 
-- 顶部 `Today` 标题与日期**固定不动**，只有下方「纸面」随导航左右平移
-- 三个分段：工具启动 / NFC 前往 / 扫码前往，切换时内容淡入、下划线指示器跟随
-- 工具卡（2 × 2）：**校园地图**（直接进 3D 校区）、**智能门锁**、**虚拟位置**、**科学上网**；
-  后三个目前只做到入口，点击弹「即将开放」，接真实能力时替换各自的 `onClick` 即可
-- 「获取插件」半宽格子，点进插件管理弹层
-- NFC 面板：大图标 + 三行状态信息
-- 扫码面板：深色取景框 + 四角 L 形角标 + 往复扫描线 + 两条扫码历史
-- **校园服务**四宫格（分段面板下方）：**成绩单**、**校历**、**空闲教室**、**学习资料**，各自进二级页面
+- 右上角**唯一一枚 AI 助手入口**固定在主界面顶层，不随 Tab 切换和总览层滑入而移动、不重复出现
+- 「首页」Tab 有两态：切进来先落**总览层**（`HomeOverviewPage`），再点一次「首页」回到**首页本体**；从别的 Tab 点「首页」也直接进总览
+- 总览层：最近一条作业 + 倒计时大字、最近要上的课（横向吸附卡片）、工具启动（常用 + 更多）；「更多」= 收起总览回首页本体
+- 首页本体：顶部 `Today` 标题与日期**固定不动**，只有下方「纸面」随导航左右平移
+  - 三个分段：工具启动 / NFC 前往 / 扫码前往，切换时内容淡入、下划线指示器跟随
+  - 工具启动 = 「常用」格子（右上角「编辑」可增删分组）+ 「插件」列表（资料库、成绩、智能门锁、实景地图、多多取件码、淘宝取件码、开发者测试、学习通作业）+ 底部「获取插件」通栏
+  - NFC 面板：大图标 + 三行状态信息
+  - 扫码面板：深色取景框 + 四角 L 形角标 + 往复扫描线 + 两条扫码历史
 
 ### 实景地图（3D 校区）
 
@@ -250,12 +265,14 @@ python tools/preview_timetable.py     # → design/preview-timetable-import.png
 | 校历 `CalendarActivity` | 教学周进度卡（第 N 周 / 20、进度条、距考试周）+ 可翻月的月历（今天实心圆、假期小圆点）+ 学期节点 |
 | 空闲教室 `EmptyRoomActivity` | 教学楼与节次两组选择器 + 空闲数量卡 + 教室列表（容量、空闲 / 上课中状态），数据按「楼栋+房号+节次」确定性散列生成，方便离线演示 |
 | 学习资料 `MaterialsActivity` | 横向分类 chips + 资料卡（类型徽标、课程、大小、下载量）+ 底部「打开浏览器」入口 |
+| 资料库 `LibraryActivity` | 十二大学科门类 + 示例资料 + 本机上传，分类筛选、详情弹层、本人可删；元数据与文件走 Supabase 服务端（`library_items` 表 + `library` bucket），非 PDF 文件经 FileProvider 外发 |
+| PDF 查看器 `PdfViewerActivity` | 原生 `PdfRenderer` 纵向连续页，只渲染视口附近页面；底栏页码 / 50%–400% 缩放，远程 PDF 自动下载后再渲染 |
 
 ### 圈子
 
-- 2 × 2 主题卡片：考研互助 / 二手书市 / 美食探店 / 电竞开黑
+- 2 × 2 主题卡片：学习互助 / 二手书市 / 美食探店 / 电竞开黑
 - 点击卡片筛选下方动态流，选中态显示描边，再点一次取消
-- 动态卡：标签、相对时间、正文、点赞与评论计数
+- 动态卡：标签、相对时间、正文、点赞与评论计数；发帖时可关联资料库条目，动态流 / 详情里的资料卡片点开直达对应资料
 - **动态走 Supabase 云端**：发帖 / 点赞 / 删除 / 多图上传实时同步，刷新后不丢；后端建表与权限脚本见 `supabase/migrations/`
 
 ### 我
@@ -266,18 +283,17 @@ python tools/preview_timetable.py     # → design/preview-timetable-import.png
 - **退出登录**：二次确认后清空本机登录态并回到登录页，课表与主题设置不受影响
 - **单片订阅卡**：近黑底 + 金色等高线的整片图（`vip_contour.webp`，由 `tools/make_vip_contour.py` 生成），圆角 22 dp；上面压 49 RMB、欢迎订阅、详细信息入口
 
-### 弹层（8 套内容共用一层底部抽屉）
+### 弹层（共用一层底部抽屉）
 
 | 弹层 | 内容 |
 | --- | --- |
 | 全局设置 | 语言 / 主题（亮 / 暗 / 跟随系统）/ **启动页面**（课表 / 工具 / 自定义）分段控件、版本更新检测（读 `BuildConfig.VERSION_NAME`） |
+| 编辑组 | 增删首页「组」分区（「常用」固定在最前） |
 | 常见问题 | 5 条手风琴，+/− 图标切换 |
 | 关于 | 品牌 Logo、版本号与备案信息 |
 | 隐私 | 个人信息收集清单 |
 | 联系 | 客服邮箱，一键复制到剪贴板 |
-| 赞助 | 6 / 12 / 28 三档金额选择 |
-| 插件 | 顶部「实景地图」内置入口 + 5 个插件开关（校园卡余额、洗衣房、图书馆座位、快递驿站、校园网续费） |
-| 会员 | 权益列表 + 立即订阅 |
+| 订阅服务 | 说明弹层（「仅作工具使用，暂不收取费用」），来自「我」页订阅卡 |
 
 ### 系统行为
 
@@ -288,7 +304,7 @@ python tools/preview_timetable.py     # → design/preview-timetable-import.png
 - **启动页面**：`StartPrefs` 存「课表 / 工具 / 自定义」，`MainActivity` 在首帧布局完成后按 `resolve()` 的落点跳转；自定义可选首页、课表、圈子、我，或成绩单、校历、空闲教室、学习资料、浏览器
 - **返回键**：先关弹层 → 再回首页 → 最后才退出，三级递进
 - **状态栏**：真实系统栏 + `WindowInsets` 内边距，图标明暗随主题切换
-- **Android 12+ 开屏**：`values-v31` 覆写 `windowSplashScreenAnimatedIcon`，系统闪屏与自绘开屏无缝衔接
+- **Android 12+ 开屏**：`values-v31` 把 `windowSplashScreenBackground` 设为纯白，`windowSplashScreenAnimatedIcon` 换成白色占位 `ic_splash_blank`；原生 Android 上系统开屏只剩纯白，部分 ROM / 模拟器（如 ColorOS、雷电）会忽略该属性仍按应用图标显示大 Logo，App 层无法关闭系统开屏
 
 ---
 
@@ -327,15 +343,14 @@ python tools/preview_timetable.py     # → design/preview-timetable-import.png
 
 统一使用 `PathInterpolator(0.22, 0.9, 0.28, 1.0)`；页面切换用 `(0.34, 0.72, 0.24, 1.0)`，时长 420 ms。
 
-开屏时间轴（与原型对齐）：
+开屏时间轴（白底版）：
 
 ```
-0 ms      圆盘呼吸开始
-790 ms    白盘放大铺满（1 → 18 倍）
-1360 ms   墨色晕染浮现
-1520 ms   Hello 淡入
-2050 ms   Hello 上浮至顶部（缩到 64sp，与登录页标题同字号）
-~2400 ms  停留片刻后按登录态分流：已登录 → 主界面，未登录 → 登录页
+0 ms      白底纯白，Logo 就位（alpha 0，scale 0.94）
+140 ms    呼吸开始：淡入并放大到 1.06（300 ms，先快后慢）
+440 ms    呼回 1.0（340 ms）
+300 ms    UNIHUB 字样淡入（420 ms）
+1250 ms   按登录态分流：未登录 → 登录页，已登录 → 主界面
 ```
 
 ### 3D 校区配色
@@ -378,7 +393,7 @@ python tools/preview_timetable.py     # → design/preview-timetable-import.png
 四个页面同时存在于一个 `FrameLayout` 中，切换时旧页面向左/右平移淡出、新页面自反方向进入，**标题层不动**，只有内容层（`PageShell.sheet`）参与位移——这是原型里最关键的一处手感。
 
 **6. 底部抽屉**
-`BottomSheetDialog` + 自定义 `SheetDialog` 样式（26 dp 上圆角、去掉最大宽度限制），内容由 `Sheets` 统一构建，8 套内容共用同一个容器与关闭逻辑。
+`BottomSheetDialog` + 自定义 `SheetDialog` 样式（26 dp 上圆角、去掉最大宽度限制），内容由 `Sheets` 统一构建，7 套内容共用同一个容器与关闭逻辑。
 
 **7. 邮箱验证码登录**
 
@@ -419,71 +434,42 @@ Brevo 的 API Key 写在 `local.properties`（已被 `.gitignore` 排除），Gr
 ```
 UniHub_UI/
 ├── app/
-│   └── src/main/
-│       ├── java/com/example/applicationoneapp/
-│       │   ├── MainActivity.kt            # 主容器：四页叠加 + TabBar + 弹层 + 返回栈
-│       │   ├── auth/
-│       │   │   ├── AuthConfig.kt          # 验证码参数（API Key 由 BuildConfig 注入）
-│       │   │   ├── AuthStore.kt           # 登录态持久化 + 昵称推导
-│       │   │   └── BrevoMailer.kt         # 调 Brevo 事务邮件发验证码
-│       │   ├── common/
-│       │   │   ├── Pal.kt                 # 颜色取值（主题感知）
-│       │   │   ├── ThemePrefs.kt          # 主题 / 语言持久化
-│       │   │   └── Ui.kt                  # dp、圆角、颜色、字体等基础工具
-│       │   ├── ui/
-│       │   │   ├── LaunchActivity.kt      # 开场动画 + 按登录态分流
-│       │   │   ├── LoginActivity.kt       # 邮箱 + 6 位验证码
-│       │   │   ├── CampusMapActivity.kt   # WebView 承载 3D 校区
-│       │   │   ├── PluginsActivity.kt     # WebView 承载插件库网页
-│       │   │   ├── BrowserActivity.kt     # 内置浏览器（导入课表 / 成绩 / 学习通作业）
-│       │   │   ├── BasePageActivity.kt    # 二级页公共骨架
-│       │   │   ├── GradesActivity.kt / CalendarActivity.kt
-│       │   │   ├── HomeworkActivity.kt    # 学习通作业清单（只做截止提醒）
-│       │   │   ├── EmptyRoomActivity.kt / MaterialsActivity.kt
-│       │   │   ├── page/
-│       │   │   │   ├── HomePage.kt        # 首页（含 ScanBracket）
-│       │   │   │   ├── TimetablePage.kt   # 课表（含 GridRow）
-│       │   │   │   ├── CirclesPage.kt     # 圈子
-│       │   │   │   └── MePage.kt          # 我
-│       │   │   ├── sheet/Sheets.kt        # 8 套底部弹层
-│       │   │   └── widget/
-│       │   │       ├── Widgets.kt         # PageShell / TabBar / Toast / 缩放适配
-│       │   │       └── InkBlobs.kt        # 墨色晕染色斑
-│       ├── assets/
-│       │   ├── map/campus.html            # 内联 GLB 的 three.js 校区（离线单文件）
-│       │   ├── plugins.html               # design/plugins.html 的副本
-│       │   ├── plugins-dev.html           # design/plugins-dev.html 的副本
-│       │   ├── browser_home.html          # Embedded browser 起始页
-│       │   ├── timetable_sample.html      # 假教务系统课表（7 列 × 8 节，验证导入）
-│       │   └── timetable_zf_sample.html   # 正方样式课表（9 列 × 12 节，一格多课）
-│       ├── res/
-│       │   ├── values/                    # 亮色色板、字体、主题
-│       │   ├── values-night/              # 暗色色板、主题
-│       │   ├── values-v31/                # Android 12+ 系统闪屏
-│       │   ├── anim/                      # 登录页淡入转场
-│       │   ├── drawable/                  # 手绘矢量图标
-│       │   ├── drawable-*dpi/             # 品牌位图（Logo / 闪屏圆盘）
-│       │   └── mipmap-*dpi/               # 启动器图标（脚本出图）
-│       └── AndroidManifest.xml
-├── design/                                # 原始 HTML 交互原型
-│   ├── index.html                         # 主界面
-│   ├── login.html                         # 登录引导
-│   ├── plugins.html                       # 插件库（App 内嵌，改完要复制进 assets）
-│   ├── plugins-dev.html                   # 插件开发文档
-│   ├── preview-plugins-*.png              # 内嵌效果验收截图
-│   └── preview-timetable-import.png       # 真实课表导入后的课表页效果图（脚本生成）
+│   ├── src/main/
+│   │   ├── java/com/example/applicationoneapp/
+│   │   │   ├── MainActivity.kt            # 主容器：四页叠加 + TabBar + 全局 AI 入口 + 弹层 + 返回栈
+│   │   │   ├── auth/                      # AuthConfig / AuthStore / BrevoMailer
+│   │   │   ├── common/                    # Pal / ThemePrefs / StartPrefs / Ui / Fonts
+│   │   │   ├── data/
+│   │   │   │   ├── TimetableParser.kt     # 课表网格解析（自带 MiniJson，可 JVM 单测）
+│   │   │   │   ├── GradeParser.kt         # 成绩单解析
+│   │   │   │   ├── HomeworkParser.kt      # 学习通作业解析
+│   │   │   │   ├── TimetableStore / GradeStore / HomeworkStore
+│   │   │   │   ├── CirclesApi.kt          # 圈子直连 Supabase
+│   │   │   │   ├── LibraryStore / LibraryRemote.kt  # 资料库本机缓存 + Supabase 存储
+│   │   │   │   ├── AiAssistant.kt         # DeepSeek 流式对话 + 本机规则兜底
+│   │   │   │   └── PluginRepo / Plugins / HomeGroups / FluidCloud
+│   │   │   └── ui/
+│   │   │       ├── LaunchActivity.kt      # 白底 Logo 呼吸一次 + 按登录态分流
+│   │   │       ├── LoginActivity.kt       # 邮箱 + 6 位验证码
+│   │   │       ├── AiAssistantActivity.kt # AI 助手半透明浮层 + 彩色跑马灯边框
+│   │   │       ├── CampusMapActivity.kt   # WebView 承载 3D 校区
+│   │   │       ├── PluginsActivity.kt     # WebView 承载在线插件库
+│   │   │       ├── BrowserActivity.kt     # 内置浏览器（导入课表 / 成绩 / 学习通作业）
+│   │   │       ├── LibraryActivity.kt     # 资料库（内置插件）
+│   │   │       ├── PdfViewerActivity.kt   # 内置 PDF 查看器（PdfRenderer）
+│   │   │       ├── GradesActivity / HomeworkActivity / CalendarActivity / EmptyRoomActivity / MaterialsActivity
+│   │   │       ├── BasePageActivity.kt    # 二级页公共骨架
+│   │   │       ├── page/                  # HomePage / HomeOverviewPage / TimetablePage / CirclesPage / MePage
+│   │   │       ├── sheet/Sheets.kt        # 底部弹层
+│   │   │       └── widget/                # Widgets / PageBackdrop / InkBlobs / AuroraEdgeView / CameraPreview / ToolVisuals
+│   │   ├── assets/                        # campus.html（内联 GLB 的 three.js 校区）、插件库离线兜底、课表样例
+│   │   └── res/                           # values / values-night / values-v31 / anim / drawable / mipmap
+│   └── src/test/                          # 4 个 JVM 测试源文件（42 个用例）+ 抓取夹具 JSON / HTML
+├── design/                                # 原始 HTML 交互原型 + intro.html 介绍页 + 预览图
 ├── screenshots/                           # 实机截图
-├── tools/
-│   ├── make_icons.py                      # 源图 → 各密度启动器图标 / 闪屏
-│   ├── preview_icons.py                   # 生成遮罩与闪屏效果预览
-│   ├── make_vip_contour.py                # 订阅卡的「金色等高线」背景图
-│   ├── make_timetable_sample.py           # 真实课表网格 → assets/timetable_zf_sample.html
-│   ├── probe_extract.py                   # 无头 Chrome 跑 EXTRACT_JS，验抓取网格
-│   ├── preview_timetable.py               # 解析结果 → design/preview-timetable-import.png
-│   └── model/                             # 3D 校区模型流水线（详见其 README）
-│       ├── blender/build_campus.py        # 程序化建模 → .blend
-│       ├── gen_campus.py                  # 同一份几何 → .glb
-│       └── make_app_asset.py              # → assets/map/campus.html
+├── tools/                                 # 图标 / 预览图 / 插件发布 / Pages 发布 / 抓取探针 + model/ 3D 流水线
+├── plugin_repo/                           # 线上插件仓库源（manifest.json + p/<id>/index.html）
+├── supabase/migrations/                   # 圈子、资料库建表与 RLS 脚本
 ├── CHANGELOG.md                           # 更新日志（26wNNx 编号规则）
 ├── gradle/libs.versions.toml              # 版本目录
 └── settings.gradle.kts
@@ -567,7 +553,7 @@ deepseek.baseUrl=https://api.deepseek.com
 
 ### 品牌图标
 
-启动器图标 / 系统闪屏 / 自绘开屏圆盘上的 Logo 全部由同一张源图生成，换图标只需重跑：
+启动器图标 / 自绘开屏上的 Logo 全部由同一张源图生成，换图标只需重跑：
 
 ```bash
 python tools/make_icons.py      # 生成 mipmap-* 与 drawable-* 下各密度 PNG
@@ -648,7 +634,7 @@ python tools/pages_deploy.py        # 建仓/更新 → 开 Pages → 等构建 
 - **包名仍为占位符** `com.example.applicationoneapp`，正式发布前需重命名
 - **仅中文单语种**：`lint` 中已关闭 `HardcodedText` / `SetTextI18n` / `MissingTranslation`
 - **未适配横屏与平板**：布局按 392 dp 竖屏等比缩放，横屏会出现大量留白（3D 地图已按屏幕比例自动取景）
-- **无单元测试与 UI 测试**：`androidTest` 目录仅有模板文件
+- **只有 JVM 单元测试，没有 UI 测试**：`src/test` 下 4 个测试源文件、42 个用例（`TimetableParserTest` 25 + `GradeParserTest` 5 + `HomeworkParserTest` 11 + 1 个示例用例），`androidTest` 目录仅有模板文件
 - **3D 地图首次加载有 1–2 秒解析耗时**，且使 APK 体积增加约 1.1 MB
 
 ## Roadmap

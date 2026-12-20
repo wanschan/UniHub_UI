@@ -21,7 +21,7 @@
     <color name="toast_bg">#F0181A1E</color>
 
     <!-- 启动/登录页 -->
-    <color name="splash_bg">#FF15161A</color>
+    <color name="splash_bg">#FFFFFFFF</color>
 
     <!-- 会员卡 -->
     <color name="vip_card">#FF22252A</color>

@@ -1,15 +1,17 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
 
     <!--
-      Android 12+ 会强制显示系统开屏。这里把图标换成和自绘开屏一致的白盘气泡，
-      并把底色对齐 splash_bg，避免「定位针图标」突然跳成「白色圆盘」。
+      Android 12+ 会强制显示系统开屏。底色与自绘开屏一致用纯白，
+      系统图标换成透明占位：不再闪一下大 Logo，画面直接由 LaunchActivity 的呼吸动画接管。
     -->
     <style name="Theme.UniHub.Splash">
         <item name="android:windowBackground">@color/splash_bg</item>
         <item name="android:windowSplashScreenBackground">@color/splash_bg</item>
-        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_mark</item>
-        <item name="android:windowLightStatusBar">false</item>
-        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">false</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_splash_blank</item>
+        <item name="android:statusBarColor">@color/splash_bg</item>
+        <item name="android:navigationBarColor">@color/splash_bg</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="o_mr1">true</item>
     </style>
 
 </resources>

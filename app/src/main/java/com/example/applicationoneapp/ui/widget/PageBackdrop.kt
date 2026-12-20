@@ -39,7 +39,7 @@ class PageBackdrop(context: Context) : Drawable() {
         base.shader = LinearGradient(
             0f, 0f, w * 0.35f, h,
             if (dark) intArrayOf(0xFF171A21.toInt(), 0xFF12151B.toInt(), 0xFF090B0F.toInt())
-            else intArrayOf(0xFFF8F9FB.toInt(), 0xFFEFF1F5.toInt(), 0xFFE2E5EB.toInt()),
+            else intArrayOf(0xFFF3F4F7.toInt(), 0xFFE9ECF1.toInt(), 0xFFDBDFE6.toInt()),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP,
         )

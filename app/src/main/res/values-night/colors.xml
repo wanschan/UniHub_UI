@@ -20,7 +20,7 @@
     <color name="hairline_2">#22FFFFFF</color>
     <color name="toast_bg">#F01E2229</color>
 
-    <color name="splash_bg">#FF15161A</color>
+    <color name="splash_bg">#FFFFFFFF</color>
 
     <color name="vip_card">#FF1D2128</color>
     <color name="vip_blob">#FF23272E</color>

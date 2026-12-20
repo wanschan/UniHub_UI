@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Android 12+ 系统开屏强制显示图标。放一块与背景同色的白色占位把系统图标藏掉，
+  只保留白底，随后由 LaunchActivity 自绘的「Logo 呼吸一次」接管，
+  避免系统大图标先闪一下再切到自绘 Logo。
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="#FFFFFFFF" />
+    <size
+        android:width="240dp"
+        android:height="240dp" />
+</shape>

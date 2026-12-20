@@ -38,6 +38,7 @@ import com.example.applicationoneapp.ui.widget.PageShell
 import com.example.applicationoneapp.ui.widget.SheetController
 import com.example.applicationoneapp.ui.widget.TabBar
 import com.example.applicationoneapp.ui.widget.ToastView
+import com.example.applicationoneapp.ui.widget.aiEntryButton
 import com.example.applicationoneapp.ui.widget.sdpI
 
 class MainActivity : AppCompatActivity() {
@@ -45,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var pagesBox: FrameLayout
     private lateinit var tabBar: TabBar
     private lateinit var toast: ToastView
+    private lateinit var aiButton: View
     private lateinit var pages: List<PageShell>
     private lateinit var mePage: MePage
     private lateinit var timetablePage: TimetablePage
@@ -163,6 +165,16 @@ class MainActivity : AppCompatActivity() {
             bottomMargin = sdpI(120f)
         })
 
+        // 全局唯一的右上角 AI 助手入口：不放在任何可滑动 / 可被总览层覆盖的页面里，
+        // 避免从别的 Tab 回首页时「首页本体先露一枚，总览层又滑来一枚把它盖住」。
+        // 位置与原来首页标题区 / 总览层的入口保持一致（top 56 - 12 = 44dp，右 20dp）。
+        aiButton = aiEntryButton(this) { openAi() }
+        rootView.addView(aiButton, FrameLayout.LayoutParams(sdpI(44f), sdpI(44f)).apply {
+            gravity = Gravity.TOP or Gravity.END
+            topMargin = sdpI(44f)
+            rightMargin = sdpI(20f)
+        })
+
         homePage = HomePage(
             this,
             toast = { msg -> toast.show(msg) },
@@ -171,7 +183,6 @@ class MainActivity : AppCompatActivity() {
             onMenu = { toast.show("更多入口即将开放（Demo）") },
             onOpenItem = { id -> openItem(id) },
             onRequestCamera = { requestCamera.launch(Manifest.permission.CAMERA) },
-            onAi = { openAi() },
         )
         timetablePage = TimetablePage(this) { msg -> toast.show(msg) }
         circlesPage = CirclesPage(
@@ -202,7 +213,6 @@ class MainActivity : AppCompatActivity() {
             // 「更多」= 收起总览层，回到首页本体（工具启动 / 常用 / 插件那个列表），
             // 不走插件库页面
             onOpenMore = { hideOverview() },
-            onOpenAi = { openAi() },
         )
         overviewPage.visibility = View.GONE
 
@@ -243,6 +253,7 @@ class MainActivity : AppCompatActivity() {
         setContentView(rootView)
         setupSystemBars(rootView)
         tabBar.select(startTab)
+        aiButton.visibility = if (startTab == 0) View.VISIBLE else View.GONE
     }
 
     /**
@@ -456,6 +467,7 @@ class MainActivity : AppCompatActivity() {
         if (overviewShown) hideOverview(animated = false)
         tabBar.select(target)
         if (target == current) return
+        aiButton.visibility = if (target == 0) View.VISIBLE else View.GONE
         if (animating) {
             snapTo(target)
             return
@@ -514,6 +526,7 @@ class MainActivity : AppCompatActivity() {
         }
         animating = false
         current = target
+        aiButton.visibility = if (target == 0) View.VISIBLE else View.GONE
         if (target == 3) mePage.playHeadEntrance()
     }
 }

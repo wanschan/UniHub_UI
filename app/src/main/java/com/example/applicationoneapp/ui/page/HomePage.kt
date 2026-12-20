@@ -45,8 +45,6 @@ class HomePage(
     private val onMenu: () -> Unit,
     private val onOpenItem: (String) -> Unit,
     private val onRequestCamera: () -> Unit = {},
-    /** 右上角 AI 助手入口 */
-    private val onAi: () -> Unit = {},
 ) : PageShell(context) {
 
     private val segItems = mutableListOf<TextView>()
@@ -61,7 +59,7 @@ class HomePage(
     private lateinit var scanHint: TextView
 
     init {
-        addHead(buildTodayHead(context, "Today", todayText(), onAi))
+        addHead(buildTodayHead(context, "Today", todayText()))
         setBodyPadding(20f, bottom = 28f, top = 8f)
         buildBody()
         enablePullRefresh {

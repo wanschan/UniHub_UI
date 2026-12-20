@@ -791,8 +791,10 @@ class LibraryActivity : BasePageActivity() {
             return
         }
         val local = LibraryStore.localFile(this, item)
+        val isPdf = LibraryStore.extOf(item.fileName) == "PDF"
         if (local.exists() && local.length() > 0L) {
-            launchFile(item, local)
+            // 本地已有缓存的 PDF 也必须走内置查看器，不能交给系统 ACTION_VIEW
+            if (isPdf) launchPdf(item, local) else launchFile(item, local)
             return
         }
         if (item.fileUrl.isBlank()) {
@@ -800,7 +802,7 @@ class LibraryActivity : BasePageActivity() {
             return
         }
         // PDF 交给内置查看器边下边看（它自己按 url 下载到本地路径）
-        if (LibraryStore.extOf(item.fileName) == "PDF") {
+        if (isPdf) {
             launchPdf(item, local)
             return
         }

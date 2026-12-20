@@ -29,7 +29,6 @@ import com.example.applicationoneapp.data.TimetableStore
 import com.example.applicationoneapp.ui.HomeworkActivity
 import com.example.applicationoneapp.ui.widget.PageBackdrop
 import com.example.applicationoneapp.ui.widget.ToolVisuals
-import com.example.applicationoneapp.ui.widget.aiEntryButton
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
 
@@ -50,7 +49,6 @@ class HomeOverviewPage(
     context: Context,
     private val onOpenItem: (String) -> Unit,
     private val onOpenMore: () -> Unit,
-    private val onOpenAi: () -> Unit = {},
 ) : FrameLayout(context) {
 
     private val dark get() = ThemePrefs.isDark(context)
@@ -101,13 +99,6 @@ class HomeOverviewPage(
         )
 
         buildContent()
-
-        // 右上角 AI 助手入口：与首页本体的入口同款同位，总览层盖上来时也能一眼点到
-        addView(aiEntryButton(context, onOpenAi), LayoutParams(dp(44f), dp(44f)).apply {
-            gravity = Gravity.TOP or Gravity.END
-            topMargin = dp(44f)
-            rightMargin = dp(20f)
-        })
     }
 
     // ------------------------------------------------------------ 外部控制
