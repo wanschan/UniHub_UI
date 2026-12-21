@@ -93,10 +93,18 @@ print("远程 HEAD:", remote_head_sha)
 local_head = git("rev-parse", "HEAD")
 print("本地 HEAD:", local_head)
 
-# 3. 收集本地领先的 commit 链（从 local_head 回溯到 remote_head 为止）
+# 本地 commit SHA -> 远端 commit SHA 映射（修复日期格式后同一内容的 SHA 会不同）
+MAP_FILE = "tools/push_commit_map.json"
+try:
+    with open(MAP_FILE, encoding="utf-8") as f:
+        commit_map = json.load(f)
+except Exception:
+    commit_map = {}
+
+# 3. 收集本地领先的 commit 链（回溯到 remote_head 或已映射的本地 commit 为止）
 commits = []
 cur = local_head
-while cur and cur != remote_head_sha:
+while cur and cur != remote_head_sha and cur not in commit_map:
     commits.append(cur)
     # 拿 parent
     parents = git("log", "-1", "--format=%P", cur).split()
@@ -227,8 +235,8 @@ last_sha = remote_head_sha
 for csha in commits:
     tree, parents, author, committer, message = commit_fields(csha)
     upload_tree(tree)
-    # parent 用已上传的 sha（第一个 commit 的 parent 是 remote_head）
-    parent_shas = parents if parents else []
+    # parent 用已映射/已上传的 sha
+    parent_shas = [commit_map.get(p, p) for p in parents]
     body = {
         "message": message,
         "tree": tree,
@@ -241,6 +249,7 @@ for csha in commits:
     st, r = api("POST", "/git/commits", body)
     if st != 201:
         raise SystemExit(f"上传 commit {csha} 失败: {st} {r}")
+    commit_map[csha] = r["sha"]
     last_sha = r["sha"]
     print(f"  已上传 commit {csha[:8]} -> {r['sha'][:8]}")
 
@@ -248,4 +257,6 @@ for csha in commits:
 st, r = api("PATCH", f"/git/refs/heads/{BRANCH}", {"sha": last_sha, "force": False})
 if st != 200:
     raise SystemExit(f"更新 ref 失败: {st} {r}")
+with open(MAP_FILE, "w", encoding="utf-8") as f:
+    json.dump(commit_map, f, indent=2)
 print("推送完成。最新:", last_sha)
