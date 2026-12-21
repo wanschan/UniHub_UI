@@ -37,3 +37,6 @@ tools/lock_re/work/
 tools/lock_re/*.apk
 tools/lock_re/*.zip
 tools/lock_re/*.dex
+
+# 本地推送 SHA 映射（推送工具自动生成）
+tools/push_commit_map.json
