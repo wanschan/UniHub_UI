@@ -31,6 +31,8 @@ import com.example.applicationoneapp.common.Ui.dpF
 import com.example.applicationoneapp.common.Ui.mono
 import com.example.applicationoneapp.data.CirclesApi
 import com.example.applicationoneapp.data.LibraryStore
+import com.example.applicationoneapp.data.PlaceStore
+import com.example.applicationoneapp.ui.widget.placeChip
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
 import com.google.android.material.bottomsheet.BottomSheetDialog
@@ -46,6 +48,8 @@ class ComposePostActivity : AppCompatActivity() {
 
     companion object {
         const val RESULT_PUBLISHED = 1001
+        private const val FOOD_CIRCLE = "美食探店"
+        private const val STUDY_CIRCLE = "学习互助"
     }
 
     private val dark get() = ThemePrefs.isDark(this)
@@ -61,10 +65,16 @@ class ComposePostActivity : AppCompatActivity() {
     private lateinit var addTile: LinearLayout
     private lateinit var publishBtn: TextView
     private lateinit var linkBox: LinearLayout
+    private lateinit var linkSection: TextView
+    private lateinit var placeBox: LinearLayout
+    private lateinit var placeSection: TextView
     // 关联的资料库资料（空串表示不挂）
     private var linkId = ""
     private var linkTitle = ""
+    // 地点（仅美食探店圈子显示；空串表示不挂）
+    private var place = ""
     private var pickerDlg: BottomSheetDialog? = null
+    private var placeDlg: BottomSheetDialog? = null
     private var chosen = "学习互助"
     private var submitting = false
 
@@ -170,6 +180,17 @@ class ComposePostActivity : AppCompatActivity() {
                         else Ui.rounded(this@ComposePostActivity, Ui.color(this@ComposePostActivity, R.color.seg_track), 999f)
                         cv.setTextColor(if (on) Pal.onInk(this@ComposePostActivity) else Pal.ink2(this@ComposePostActivity))
                     }
+                    // 地点只在「美食探店」下可选；切走时清掉，避免脏数据带进别的圈子
+                    if (chosen != FOOD_CIRCLE && place.isNotEmpty()) {
+                        place = ""
+                    }
+                    // 关联资料只在「学习互助」下可选；切走时清掉
+                    if (chosen != STUDY_CIRCLE && linkId.isNotEmpty()) {
+                        linkId = ""
+                        linkTitle = ""
+                    }
+                    updatePlaceSection()
+                    updateLinkSection()
                 }
                 pressFeedback(0.94f)
             }
@@ -196,11 +217,21 @@ class ComposePostActivity : AppCompatActivity() {
         }
         body.addView(input, LinearLayout.LayoutParams(MP, WC))
 
-        // 关联资料（选填）：从资料库挑一份挂在动态上
-        body.addView(section("关联资料（选填）", top = 22f), LinearLayout.LayoutParams(MP, WC))
+        // 地点（选填）：仅「美食探店」圈子显示，仿话题标签
+        placeSection = section("地点（选填）", top = 22f)
+        body.addView(placeSection, LinearLayout.LayoutParams(MP, WC))
+        placeBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        body.addView(placeBox, LinearLayout.LayoutParams(MP, WC))
+        renderPlaceBox()
+        updatePlaceSection()
+
+        // 关联资料（选填）：仅「学习互助」圈子显示，从资料库挑一份挂在动态上
+        linkSection = section("关联资料（选填）", top = 22f)
+        body.addView(linkSection, LinearLayout.LayoutParams(MP, WC))
         linkBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         body.addView(linkBox, LinearLayout.LayoutParams(MP, WC))
         renderLinkBox()
+        updateLinkSection()
 
         // 图片
         body.addView(section("图片（最多 9 张）", top = 22f), LinearLayout.LayoutParams(MP, WC))
@@ -209,7 +240,157 @@ class ComposePostActivity : AppCompatActivity() {
         renderThumbs()
     }
 
-    // ------------------------------------------------------------ 关联资料
+    // ------------------------------------------------------------ 地点（仅美食探店）
+
+    private fun updatePlaceSection() {
+        // buildBody 里默认选中第一个圈子用的是 callOnClick()，那时地点区块还没 build，
+        // placeSection/placeBox 尚未赋值；直接跳过，等地点区块建好后再调一次即可。
+        if (!::placeSection.isInitialized || !::placeBox.isInitialized) return
+        val show = chosen == FOOD_CIRCLE
+        placeSection.visibility = if (show) View.VISIBLE else View.GONE
+        placeBox.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    private fun renderPlaceBox() {
+        placeBox.removeAllViews()
+        if (place.isNotEmpty()) {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(sdpI(12f), sdpI(10f), sdpI(12f), sdpI(10f))
+                background = Ui.rounded(this@ComposePostActivity, Ui.color(this@ComposePostActivity, R.color.seg_track), 12f)
+            }
+            row.addView(placeChip(this, place), LinearLayout.LayoutParams(0, WC, 1f))
+            row.addView(smallAction("更换") { openPlacePicker() })
+            row.addView(smallAction("清除") {
+                place = ""
+                renderPlaceBox()
+            })
+            placeBox.addView(row, LinearLayout.LayoutParams(MP, WC))
+        } else {
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(sdpI(12f), sdpI(10f), sdpI(12f), sdpI(10f))
+                background = Ui.rounded(this@ComposePostActivity, Ui.color(this@ComposePostActivity, R.color.seg_track), 12f)
+            }
+            row.addView(TextView(this).apply {
+                text = "标个地点，让大家知道你去哪吃"
+                textSize = 12f
+                setTextColor(Pal.ink3(this@ComposePostActivity))
+            }, LinearLayout.LayoutParams(0, WC, 1f))
+            row.addView(TextView(this).apply {
+                text = "添加地点"
+                textSize = 13f
+                gravity = Gravity.CENTER
+                setTextColor(Pal.ink(this@ComposePostActivity))
+                background = Ui.rounded(
+                    this@ComposePostActivity, Color.TRANSPARENT, 999f,
+                    1.4f, Pal.ink(this@ComposePostActivity), withStroke = true,
+                )
+                setPadding(sdpI(14f), sdpI(8f), sdpI(14f), sdpI(8f))
+                isClickable = true
+                setOnClickListener { openPlacePicker() }
+                pressFeedback(0.95f)
+            }, LinearLayout.LayoutParams(WC, WC).apply { leftMargin = sdpI(10f) })
+            placeBox.addView(row, LinearLayout.LayoutParams(MP, WC))
+        }
+    }
+
+    /** 地点选择弹层：常用地点一点即选，也能自己输入 */
+    private fun openPlacePicker() {
+        placeDlg?.dismiss()
+        val dlg = BottomSheetDialog(this, R.style.SheetDialog)
+        placeDlg = dlg
+        dlg.setOnDismissListener { if (placeDlg === dlg) placeDlg = null }
+
+        val box = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(sdpI(20f), sdpI(16f), sdpI(20f), sdpI(24f))
+        }
+        box.addView(TextView(this).apply {
+            text = "添加地点"
+            textSize = 17f
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Pal.ink(this@ComposePostActivity))
+        }, LinearLayout.LayoutParams(MP, WC))
+
+        val input = EditText(this).apply {
+            hint = "输入店名 / 地点，如「一食堂」"
+            setText(place)
+            setSelection(text.length)
+            textSize = 15f
+            maxLines = 1
+            filters = arrayOf(android.text.InputFilter.LengthFilter(30))
+            setTextColor(Pal.ink(this@ComposePostActivity))
+            setHintTextColor(Ui.color(this@ComposePostActivity, R.color.ink_4))
+            background = Ui.rounded(this@ComposePostActivity, Ui.color(this@ComposePostActivity, R.color.seg_track), 12f)
+            setPadding(sdpI(14f), sdpI(12f), sdpI(14f), sdpI(12f))
+        }
+        box.addView(input, LinearLayout.LayoutParams(MP, WC).apply { topMargin = sdpI(14f) })
+
+        box.addView(TextView(this).apply {
+            text = "常用地点"
+            mono(10.5f)
+            setTextColor(Pal.ink3(this@ComposePostActivity))
+            setPadding(0, sdpI(16f), 0, sdpI(8f))
+        }, LinearLayout.LayoutParams(MP, WC))
+
+        val wraps = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        PlaceStore.SUGGESTIONS.chunked(3).forEach { rowItems ->
+            val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            rowItems.forEach { sug ->
+                row.addView(TextView(this).apply {
+                    text = sug
+                    textSize = 12f
+                    gravity = Gravity.CENTER
+                    setPadding(sdpI(12f), sdpI(7f), sdpI(12f), sdpI(7f))
+                    setTextColor(Pal.ink2(this@ComposePostActivity))
+                    background = Ui.rounded(this@ComposePostActivity, Ui.color(this@ComposePostActivity, R.color.seg_track), 999f)
+                    isClickable = true
+                    setOnClickListener { input.setText(sug); input.setSelection(input.text.length) }
+                    pressFeedback(0.94f)
+                }, LinearLayout.LayoutParams(0, WC, 1f).apply { rightMargin = sdpI(6f) })
+            }
+            wraps.addView(row, LinearLayout.LayoutParams(MP, WC).apply { bottomMargin = sdpI(6f) })
+        }
+        box.addView(wraps, LinearLayout.LayoutParams(MP, WC))
+
+        box.addView(TextView(this).apply {
+            text = "确定"
+            textSize = 14.5f
+            gravity = Gravity.CENTER
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            setTextColor(Pal.onInk(this@ComposePostActivity))
+            background = Ui.rounded(this@ComposePostActivity, Pal.ink(this@ComposePostActivity), 999f)
+            setPadding(0, sdpI(13f), 0, sdpI(13f))
+            isClickable = true
+            setOnClickListener {
+                place = input.text.toString().trim()
+                renderPlaceBox()
+                dlg.dismiss()
+            }
+            pressFeedback(0.96f)
+        }, LinearLayout.LayoutParams(MP, WC).apply { topMargin = sdpI(20f) })
+
+        val scroll = NestedScrollView(this).apply {
+            isFillViewport = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            addView(box)
+        }
+        dlg.setContentView(scroll)
+        dlg.show()
+    }
+
+    // ------------------------------------------------------------ 关联资料（仅学习互助）
+
+    private fun updateLinkSection() {
+        // 同 updatePlaceSection：默认 callOnClick 时关联资料区块还没 build，跳过即可
+        if (!::linkSection.isInitialized || !::linkBox.isInitialized) return
+        val show = chosen == STUDY_CIRCLE
+        linkSection.visibility = if (show) View.VISIBLE else View.GONE
+        linkBox.visibility = if (show) View.VISIBLE else View.GONE
+    }
 
     private fun renderLinkBox() {
         linkBox.removeAllViews()
@@ -545,7 +726,9 @@ class ComposePostActivity : AppCompatActivity() {
                 }
                 val ownerId = AuthStore.email(this).ifBlank { "anonymous" }
                 val name = AuthStore.displayName(this).ifBlank { AuthStore.email(this).substringBefore('@') }
-                val content = LibraryStore.attachLink(text, linkId, linkTitle)
+                // 正文 → 地点标记 → 资料标记（PlaceStore 负责把地点插到资料标记之前）
+                val withLink = LibraryStore.attachLink(text, linkId, linkTitle)
+                val content = if (chosen == FOOD_CIRCLE) PlaceStore.attachPlace(withLink, place) else withLink
                 CirclesApi.publish(chosen, content, name, ownerId, urls)
                 runOnUiThread {
                     submitting = false

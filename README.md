@@ -10,7 +10,7 @@
 ![minSdk](https://img.shields.io/badge/minSdk-24-3DDC84?logo=android&logoColor=white)
 ![targetSdk](https://img.shields.io/badge/targetSdk-37-3DDC84?logo=android&logoColor=white)
 ![No XML](https://img.shields.io/badge/Layout-XML%20Free-E8663A)
-![version](https://img.shields.io/badge/version-26w51f-E8663A)
+![version](https://img.shields.io/badge/version-26w52a-E8663A)
 ![License](https://img.shields.io/badge/License-未声明-lightgrey)
 
 </div>
@@ -652,6 +652,26 @@ python tools/pages_deploy.py        # 建仓/更新 → 开 Pages → 等构建 
 ---
 
 ## 更新公告
+
+### 26w52a · 2026-12-21
+
+圈子里能点开头像 / 昵称进发帖人主页，看用户名和 TA 的全部动态；头像支持自定义上传；美食探店发动态可像 #话题 一样挂地点；关联资料收进「学习互助」。顺带修掉两处闪退。
+
+**新增**
+
+- **发帖人主页**：圈子动态流与详情页点头像 / 昵称进入，展示头像、用户名、动态数和 TA 的全部帖子，按 `owner_id` 拉取。
+- **自定义头像**：「我」页点头像从相册选图，压缩后上传 Supabase Storage `avatars` bucket，元数据写 `public.profiles`；统一圆形头像组件，内存缓存 + 网络加载，未设置时退回首字占位。
+- **美食探店挂地点**：发布页在「美食探店」圈可像 #话题 一样挂 📍地点，动态流 / 详情 / 个人主页显示地点 chip 并可按地点筛选。
+
+**改进 / 修复**
+
+- 关联资料只在「学习互助」圈显示，地点只在「美食探店」圈显示，切换圈子自动清空。
+- 修复发帖人主页与发布页两处闪退；改昵称 / 头像后旧动态同步更新。
+- 需先在 Supabase SQL Editor 运行 `supabase/migrations/20261221190000_profiles.sql`。
+
+完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w52a` 表示 2026 年第 52 周的第 1 次更新。
+
+---
 
 ### 26w51f · 2026-12-20
 

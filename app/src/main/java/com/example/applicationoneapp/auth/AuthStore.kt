@@ -16,6 +16,7 @@ object AuthStore {
     private const val KEY_NAME = "name"
     private const val KEY_SINCE = "since"
     private const val KEY_METHOD = "method"
+    private const val KEY_AVATAR = "avatar_url"
 
     private fun sp(ctx: Context) = ctx.getSharedPreferences(SP, Context.MODE_PRIVATE)
 
@@ -26,6 +27,13 @@ object AuthStore {
     fun since(ctx: Context): Long = sp(ctx).getLong(KEY_SINCE, 0L)
 
     fun method(ctx: Context): String = sp(ctx).getString(KEY_METHOD, "邮箱验证码") ?: "邮箱验证码"
+
+    /** 自定义头像的公开 URL（服务端 profiles 表的本地缓存，换设备后由 profiles 重新取） */
+    fun avatarUrl(ctx: Context): String = sp(ctx).getString(KEY_AVATAR, "") ?: ""
+
+    fun setAvatarUrl(ctx: Context, url: String) {
+        sp(ctx).edit(commit = true) { putString(KEY_AVATAR, url.trim()) }
+    }
 
     /** 昵称：优先用注册时填的，没有就从邮箱前缀推导（ruining.liu@x.edu → Ruining Liu） */
     fun displayName(ctx: Context): String {

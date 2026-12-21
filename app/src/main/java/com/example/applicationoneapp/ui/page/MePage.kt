@@ -20,7 +20,9 @@ import androidx.core.graphics.drawable.RoundedBitmapDrawableFactory
 import com.example.applicationoneapp.auth.AuthStore
 import com.example.applicationoneapp.common.Pal
 import com.example.applicationoneapp.common.ThemePrefs
+import com.example.applicationoneapp.data.ProfileApi
 import com.example.applicationoneapp.ui.LoginActivity
+import com.example.applicationoneapp.ui.widget.AvatarView
 import com.example.applicationoneapp.ui.widget.PageShell
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
@@ -28,6 +30,7 @@ import com.example.applicationoneapp.common.Ui.mono
 import com.example.applicationoneapp.common.Ui.dpF
 import com.example.applicationoneapp.common.Ui
 import com.example.applicationoneapp.R
+import java.util.concurrent.Executors
 
 /** 「我」：个人信息、功能菜单（设置 / 常见问题 / 更多 / 赞助）、会员卡 */
 @SuppressLint("ViewConstructor")
@@ -42,12 +45,15 @@ class MePage(
     private val onVip: () -> Unit,
     /** 「更多 → GitHub 直连」：交给系统浏览器打开，不走内置 WebView */
     private val onGithub: () -> Unit = {},
+    /** 点头像：弹「从相册选择 / 恢复默认」 */
+    private val onEditAvatar: () -> Unit = {},
 ) : PageShell(context) {
 
     private lateinit var moreBlock: LinearLayout
     private lateinit var moreChev: TextView
-    private lateinit var avatarView: TextView
+    private lateinit var avatarView: AvatarView
     private lateinit var nameView: TextView
+    private val executor = Executors.newSingleThreadExecutor()
 
     init {
         buildHead()
@@ -78,12 +84,9 @@ class MePage(
     private fun buildHead() {
         val ctx = context
 
-        avatarView = TextView(ctx).apply {
-            text = AuthStore.initial(ctx)
-            textSize = 23f
-            gravity = Gravity.CENTER
-            setTextColor(if (ThemePrefs.isDark(ctx)) Pal.ink(ctx) else Color.WHITE)
-            background = Ui.rounded(ctx, if (ThemePrefs.isDark(ctx)) Ui.color(ctx, R.color.card_2) else "#2C2F34".toColorInt(), 12f)
+        avatarView = AvatarView(ctx).apply {
+            bind(AuthStore.email(ctx), AuthStore.displayName(ctx), AuthStore.avatarUrl(ctx), 23f)
+            setOnClickListener { onEditAvatar() }
         }
 
         nameView = TextView(ctx).apply {
@@ -157,11 +160,25 @@ class MePage(
             .setNegativeButton("取消", null)
             .setPositiveButton("保存") { _, _ ->
                 AuthStore.setName(ctx, input.text.toString())
-                nameView.text = AuthStore.displayName(ctx).ifBlank { "同学" }
-                avatarView.text = AuthStore.initial(ctx)
+                val newName = AuthStore.displayName(ctx).ifBlank { "同学" }
+                nameView.text = newName
+                avatarView.bind(AuthStore.email(ctx), newName, AuthStore.avatarUrl(ctx), 23f)
+                // 昵称同步到服务端，别人打开我的主页看到的是新名字
+                val ownerId = AuthStore.email(ctx).ifBlank { "anonymous" }
+                val avatar = AuthStore.avatarUrl(ctx)
+                executor.execute {
+                    runCatching { ProfileApi.save(ownerId, AuthStore.displayName(ctx), avatar) }
+                }
                 input.clearFocus()
             }
             .show()
+    }
+
+    /** 头像上传 / 恢复默认后由宿主调用，立即刷新「我」页头像 */
+    fun refreshAvatar() {
+        if (!::avatarView.isInitialized) return
+        val ctx = context
+        avatarView.bind(AuthStore.email(ctx), AuthStore.displayName(ctx), AuthStore.avatarUrl(ctx), 23f)
     }
 
     private fun buildBody() {

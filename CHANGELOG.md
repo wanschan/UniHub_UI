@@ -19,6 +19,36 @@ UniHub 的每一次更新都有一个可读、可排序的编号，规则如下�
 
 ---
 
+## 26w52a · 2026-12-21
+
+> 一句话：圈子里能点开头像 / 昵称进发帖人主页，看用户名和 TA 的全部动态；头像支持自定义上传；美食探店发动态可像 #话题 一样挂地点；关联资料收进「学习互助」。顺带修掉两处闪退。
+
+### 新增
+
+- **发帖人主页**（`ui/UserProfileActivity.kt`）：圈子动态流与详情页点头像 / 昵称进入，展示头像、用户名、动态数与 TA 的全部帖子；`CirclesApi.listPostsByOwner(ownerId)` 按 `owner_id` 拉取，读取时经 `profiles`  enrich，昵称与头像取最新值。
+- **自定义头像**（`data/ProfileApi.kt` + `ui/widget/AvatarView.kt` + `ui/widget/AvatarEditor.kt`）：「我」页点头像从相册选图，本地压缩到 512px 后上传 Supabase Storage public bucket `avatars`，元数据写 `public.profiles`；`AvatarView` 统一圆形头像，内存 `LruCache` + 网络加载，未设置时退回首字占位。
+- **个人资料服务端存储**（`data/ProfileApi.kt`）：`get` / `getMap` / `save` / `uploadAvatar` 走 PostgREST 与 Storage；昵称修改同步写 `profiles`，登录后头像本地缓存到 `AuthStore`。
+- **头像 / 个人资料建表脚本**（`supabase/migrations/20261221190000_profiles.sql`）：`public.profiles` 表（`owner_id` 主键）+ RLS 策略 + `avatars` public bucket 与 Storage 策略。
+- **美食探店挂地点**（`data/PlaceStore.kt` + `ui/widget/PlaceChip.kt`）：发布页在「美食探店」圈展示 📍地点区，可选建议地点或自定义输入，像 #话题 一样以 chip 呈现；正文追加 `\n\n[unihub:place] 地点`（不改圈子表结构），动态流 / 详情 / 个人主页显示地点 chip 并可按地点筛选。
+
+### 改进
+
+- **关联资料按圈子收口**：`关联资料` 区只在「学习互助」圈显示，切到其他圈时清空已选资料，避免误挂；`地点` 区只在「美食探店」圈显示，同理切换时清空。
+- **动态内容标记顺序固定**：正文 → 地点标记 → 关联资料标记，`PlaceStore.splitPlace` / `LibraryStore.splitLink` 按标记切分，两种标记可共存；地点内的换行会清洗为空格，避免污染标记解析。
+
+### 修复
+
+- **发帖人主页闪退**：`UserProfileActivity` 的 `ownerId` 在 `BasePageActivity` 构造顶栏时还没初始化，`lateinit` 抛 `UninitializedPropertyAccessException`；改为在 `super.onCreate()` 前从 intent 读取 `ownerId` / 昵称 / 头像。
+- **发布页闪退**：进入发布页时 `buildBody()` 会 `callOnClick()` 预选第一个圈子，提前触发 `updatePlaceSection()` 访问尚未初始化的 `placeSection`；`updatePlaceSection` / `updateLinkSection` 增加 `::xxx.isInitialized` 守卫。
+- **头像昵称不同步**：动态流读取时用 `profiles` 反向 enrich 作者名与头像，改昵称 / 头像后旧动态也跟着更新。
+
+### 已知问题
+
+- 个人资料依赖 Supabase 表与 bucket；首次部署需在 Supabase SQL Editor 运行 `supabase/migrations/20261221190000_profiles.sql`。
+- 地点与关联资料以正文标记存储，历史动态不含这两类标记，不受影响。
+
+---
+
 ## 26w51f · 2026-12-20
 
 > 一句话：跟上鸿蒙版新增「资料库」插件与内置 PDF 查看器，圈子发动态可关联资料库条目；资料上传改走 Supabase 服务端，跨设备点资料卡片也能打开。

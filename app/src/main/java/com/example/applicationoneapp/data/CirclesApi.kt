@@ -37,6 +37,8 @@ object CirclesApi {
         val commentCount: Int,
         val createdAt: String,
         val likedByMe: Boolean = false,
+        /** 作者自定义头像 URL；未设置时 UI 退回首字头像 */
+        val authorAvatar: String = "",
     )
 
     private fun ensureConfigured() {
@@ -116,7 +118,7 @@ object CirclesApi {
         }
 
         val rows = JSONArray(request("GET", "/circles_posts?$qs"))
-        val posts = parsePosts(rows)
+        val posts = enrich(parsePosts(rows))
 
         if (ownerId.isNotBlank() && posts.isNotEmpty()) {
             val ids = posts.joinToString(",") { it.id.toString() }
@@ -130,6 +132,28 @@ object CirclesApi {
             return posts.map { it.copy(likedByMe = likedSet.contains(it.id)) }
         }
         return posts
+    }
+
+    /** 用 profiles 表补齐头像与最新昵称；表未建或查询失败时原样返回，保证圈子流不中断 */
+    private fun enrich(posts: List<RemotePost>): List<RemotePost> {
+        if (posts.isEmpty()) return posts
+        val profiles = runCatching { ProfileApi.getMap(posts.map { it.ownerId }) }.getOrElse { emptyMap() }
+        if (profiles.isEmpty()) return posts
+        return posts.map { p ->
+            val pf = profiles[p.ownerId]
+            if (pf == null) p else p.copy(
+                authorName = pf.displayName.ifBlank { p.authorName },
+                authorAvatar = pf.avatarUrl,
+            )
+        }
+    }
+
+    /** 用户主页：按 owner_id 拉该用户的全部动态（最新在前） */
+    fun listPostsByOwner(ownerId: String, limit: Int = 100): List<RemotePost> {
+        if (ownerId.isBlank()) return emptyList()
+        val qs = "select=*&owner_id=eq.${enc(ownerId)}&order=created_at.desc&limit=$limit"
+        val rows = JSONArray(request("GET", "/circles_posts?$qs"))
+        return enrich(parsePosts(rows))
     }
 
     private fun parsePosts(arr: JSONArray): List<RemotePost> {

@@ -3,6 +3,7 @@ package com.example.applicationoneapp
 import android.Manifest
 import android.content.Intent
 import android.graphics.Color
+import android.net.Uri
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -26,6 +27,7 @@ import com.example.applicationoneapp.ui.LoginActivity
 import com.example.applicationoneapp.ui.MaterialsActivity
 import com.example.applicationoneapp.ui.PluginsActivity
 import com.example.applicationoneapp.ui.PostDetailActivity
+import com.example.applicationoneapp.ui.UserProfileActivity
 import com.example.applicationoneapp.common.ThemePrefs
 import com.example.applicationoneapp.ui.page.CirclesPage
 import com.example.applicationoneapp.ui.page.HomeOverviewPage
@@ -35,6 +37,7 @@ import com.example.applicationoneapp.ui.page.TimetablePage
 import com.example.applicationoneapp.ui.sheet.Sheets
 import com.example.applicationoneapp.ui.widget.PageBackdrop
 import com.example.applicationoneapp.ui.widget.PageShell
+import com.example.applicationoneapp.ui.widget.AvatarEditor
 import com.example.applicationoneapp.ui.widget.SheetController
 import com.example.applicationoneapp.ui.widget.TabBar
 import com.example.applicationoneapp.ui.widget.ToastView
@@ -82,6 +85,27 @@ class MainActivity : AppCompatActivity() {
             PostDetailActivity.RESULT_DELETED,
             PostDetailActivity.RESULT_CHANGED,
             -> circlesPage.refreshFromHost()
+        }
+    }
+
+    // 「我」页点头像：选图 → 压缩 → 上传 → 写 profiles → 刷新本页头像
+    private val avatarPicker = registerForActivityResult(
+        ActivityResultContracts.GetContent(),
+    ) { uri: Uri? ->
+        if (uri == null) return@registerForActivityResult
+        toast.show("正在上传头像…")
+        try {
+            val b64 = AvatarEditor.encode(this, uri)
+            AvatarEditor.uploadAndSave(
+                context = this,
+                base64 = b64,
+                ownerId = AuthStore.email(this).ifBlank { "anonymous" },
+                displayName = AuthStore.displayName(this),
+                onDone = { mePage.refreshAvatar(); toast.show("头像已更新") },
+                onError = { toast.show("上传失败：$it") },
+            )
+        } catch (e: Exception) {
+            toast.show("读取失败：${e.message}")
         }
     }
 
@@ -190,6 +214,7 @@ class MainActivity : AppCompatActivity() {
             toast = { msg -> toast.show(msg) },
             onCompose = { openCompose() },
             onOpenDetail = { post -> openDetail(post) },
+            onOpenAuthor = { post -> openAuthor(post) },
         )
         mePage = MePage(
             context = this,
@@ -202,6 +227,7 @@ class MainActivity : AppCompatActivity() {
             onVip = { showSheet { it.vip() } },
             // 「更多 → GitHub 直连」走系统浏览器，不经过内置 WebView
             onGithub = { openExternal(GITHUB_HOME) },
+            onEditAvatar = { editAvatar() },
         )
         pages = listOf(homePage, timetablePage, circlesPage, mePage)
 
@@ -364,6 +390,35 @@ class MainActivity : AppCompatActivity() {
         i.putExtra(PostDetailActivity.EXTRA_POST, json.toString())
         detailLauncher.launch(i)
         overridePendingTransition(R.anim.route_in, R.anim.route_out)
+    }
+
+    /** 打开发帖人主页（头像 / 昵称点进来） */
+    private fun openAuthor(post: CirclesApi.RemotePost) {
+        startActivity(Intent(this, UserProfileActivity::class.java).apply {
+            putExtra(UserProfileActivity.EXTRA_OWNER_ID, post.ownerId)
+            putExtra(UserProfileActivity.EXTRA_AUTHOR_NAME, post.authorName)
+            putExtra(UserProfileActivity.EXTRA_AVATAR_URL, post.authorAvatar)
+        })
+        overridePendingTransition(R.anim.route_in, R.anim.route_out)
+    }
+
+    /** 「我」页换头像：相册选图或恢复默认 */
+    private fun editAvatar() {
+        com.google.android.material.dialog.MaterialAlertDialogBuilder(this)
+            .setTitle("设置头像")
+            .setItems(arrayOf("从相册选择", "恢复默认头像")) { _, which ->
+                when (which) {
+                    0 -> avatarPicker.launch("image/*")
+                    1 -> AvatarEditor.clear(
+                        context = this,
+                        ownerId = AuthStore.email(this).ifBlank { "anonymous" },
+                        displayName = AuthStore.displayName(this),
+                        onDone = { mePage.refreshAvatar(); toast.show("已恢复默认头像") },
+                        onError = { toast.show("恢复失败：$it") },
+                    )
+                }
+            }
+            .show()
     }
 
     /**

@@ -26,7 +26,10 @@ import com.example.applicationoneapp.common.Ui.dpF
 import com.example.applicationoneapp.common.Ui.mono
 import com.example.applicationoneapp.data.CirclesApi
 import com.example.applicationoneapp.data.LibraryStore
+import com.example.applicationoneapp.data.PlaceStore
 import com.example.applicationoneapp.ui.LibraryActivity
+import com.example.applicationoneapp.ui.widget.AvatarView
+import com.example.applicationoneapp.ui.widget.placeChip
 import com.example.applicationoneapp.ui.widget.PageShell
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
@@ -44,6 +47,8 @@ class CirclesPage(
     private val toast: (String) -> Unit,
     private val onCompose: () -> Unit = {},
     private val onOpenDetail: (CirclesApi.RemotePost) -> Unit = {},
+    /** 点头像 / 昵称进入发帖人主页 */
+    private val onOpenAuthor: (CirclesApi.RemotePost) -> Unit = {},
 ) : PageShell(context) {
 
     private data class Circle(
@@ -63,15 +68,6 @@ class CirclesPage(
         Circle("电竞开黑", "组队 · 赛事 · 心得", R.drawable.ic_gamepad, R.color.tint_sage_bg, "#255034", R.color.tint_sage_bg, R.color.tint_sage_fg),
     )
 
-    private val avatarPalette = listOf(
-        R.color.tint_blue_bg to R.color.tint_blue_fg,
-        R.color.tint_rose_bg to R.color.tint_rose_fg,
-        R.color.tint_clay_bg to R.color.tint_clay_fg,
-        R.color.tint_sand_bg to R.color.tint_sand_fg,
-        R.color.tint_purple_bg to R.color.tint_purple_fg,
-        R.color.tint_sage_bg to R.color.tint_sage_fg,
-    )
-
     private val cardViews = mutableListOf<LinearLayout>()
     private lateinit var feedTitle: TextView
     private lateinit var feedAll: TextView
@@ -81,6 +77,8 @@ class CirclesPage(
     private var active: String? = null
     private var hotSort = false
     private var loading = false
+    /** 地点筛选（点动态里的地点标签触发）；空串表示不筛 */
+    private var placeFilter = ""
 
     // 当前展示的远程数据
     private var remotePosts: List<CirclesApi.RemotePost> = emptyList()
@@ -215,12 +213,8 @@ class CirclesPage(
             elevation = if (ThemePrefs.isDark(ctx)) 0f else Ui.dpF(ctx, 2.5f)
             isClickable = true
             setOnClickListener { onCompose() }
-            addView(TextView(ctx).apply {
-                text = AuthStore.initial(ctx)
-                textSize = 13f
-                gravity = Gravity.CENTER
-                setTextColor(Ui.color(ctx, R.color.tint_blue_fg))
-                background = Ui.oval(Ui.color(ctx, R.color.tint_blue_bg))
+            addView(AvatarView(ctx).apply {
+                bind(AuthStore.email(ctx), AuthStore.displayName(ctx), AuthStore.avatarUrl(ctx), 13f)
             }, LinearLayout.LayoutParams(ctx.sdpI(32f), ctx.sdpI(32f)))
             addView(TextView(ctx).apply {
                 text = "  分享你在校园里的新鲜事…"
@@ -328,7 +322,6 @@ class CirclesPage(
     private fun postCard(post: CirclesApi.RemotePost): View {
         val ctx = context
         val circle = circles.firstOrNull { it.name == post.circle } ?: circles.first()
-        val avatar = avatarPalette[(post.ownerId.hashCode() and Int.MAX_VALUE) % avatarPalette.size]
         val isMine = post.ownerId == (AuthStore.email(ctx).ifBlank { "anonymous" })
         val card = LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
@@ -344,14 +337,19 @@ class CirclesPage(
             gravity = Gravity.CENTER_VERTICAL
         }
         card.addView(top, LinearLayout.LayoutParams(MP, WC).apply { bottomMargin = ctx.sdpI(10f) })
-        top.addView(TextView(ctx).apply {
-            text = post.authorName.ifBlank { "?" }.take(1)
-            textSize = 13f
-            gravity = Gravity.CENTER
-            setTextColor(Ui.color(ctx, avatar.second))
-            background = Ui.oval(Ui.color(ctx, avatar.first))
+        // 头像 + 昵称：点击进入发帖人主页
+        val authorBox = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            setOnClickListener { onOpenAuthor(latestPost(post)) }
+            pressFeedback(0.95f)
+        }
+        top.addView(authorBox, LinearLayout.LayoutParams(0, WC, 1f))
+        authorBox.addView(AvatarView(ctx).apply {
+            bind(post.ownerId, post.authorName, post.authorAvatar, 13f)
         }, LinearLayout.LayoutParams(ctx.sdpI(34f), ctx.sdpI(34f)))
-        top.addView(LinearLayout(ctx).apply {
+        authorBox.addView(LinearLayout(ctx).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(ctx.sdpI(10f), 0, 0, 0)
             addView(TextView(ctx).apply {
@@ -381,12 +379,21 @@ class CirclesPage(
         })
 
         val linked = LibraryStore.splitLink(post.content)
+        val placed = PlaceStore.splitPlace(linked.body)
         card.addView(TextView(ctx).apply {
-            text = linked.body
+            text = placed.body
             textSize = 14.5f
             setTextColor(Ui.color(ctx, R.color.ink_2))
             setLineSpacing(0f, 1.55f)
         })
+
+        // 地点标签（仿话题）：点一下按地点筛选动态
+        if (placed.place.isNotEmpty()) {
+            card.addView(
+                placeChip(ctx, placed.place) { applyPlace(placed.place) },
+                LinearLayout.LayoutParams(WC, WC).apply { topMargin = ctx.sdpI(9f) },
+            )
+        }
 
         // 关联的资料库资料
         if (linked.itemId.isNotEmpty()) {
@@ -619,12 +626,20 @@ class CirclesPage(
 
     private fun applyCircle(name: String?) {
         active = name
+        placeFilter = ""
         cardViews.forEach { card ->
             val circle = card.tag as? Circle
             card.background = circleBg(circle?.name != null && circle.name == name)
         }
         feedAll.visibility = if (name == null) View.GONE else View.VISIBLE
         reload()
+    }
+
+    /** 点地点标签：按地点筛选当前圈子里的动态；再点一次同样的地点取消 */
+    private fun applyPlace(place: String) {
+        placeFilter = if (placeFilter == place) "" else place
+        renderFeed()
+        toast(if (placeFilter.isEmpty()) "已取消地点筛选" else "只看「$place」")
     }
 
     // ---------------- 数据加载 ----------------
@@ -660,24 +675,40 @@ class CirclesPage(
     private fun renderFeed() {
         val ctx = context
         feed.removeAllViews()
-        if (remotePosts.isEmpty()) {
+        val shown = if (placeFilter.isEmpty()) {
+            remotePosts
+        } else {
+            remotePosts.filter { p -> PlaceStore.splitPlace(LibraryStore.splitLink(p.content).body).place == placeFilter }
+        }
+        if (shown.isEmpty()) {
             feed.addView(TextView(ctx).apply {
-                text = "还没有动态，来发第一条吧"
+                text = if (placeFilter.isEmpty()) "还没有动态，来发第一条吧" else "「$placeFilter」还没有动态"
                 textSize = 14f
                 gravity = Gravity.CENTER
                 setTextColor(Ui.color(ctx, R.color.ink_3))
                 setPadding(0, ctx.sdpI(40f), 0, ctx.sdpI(40f))
             }, LinearLayout.LayoutParams(MP, WC))
         } else {
-            remotePosts.forEach { p ->
+            shown.forEach { p ->
                 feed.addView(postCard(p), LinearLayout.LayoutParams(MP, WC).apply { bottomMargin = ctx.sdpI(10f) })
             }
         }
         feedTitle.text = when {
+            placeFilter.isNotEmpty() -> "「$placeFilter」的动态"
             active != null && hotSort -> "「$active」热门动态"
             active != null -> "「$active」最新动态"
             hotSort -> "热门动态"
             else -> "最新动态"
+        }
+        feedAll.text = if (placeFilter.isNotEmpty()) "清除筛选" else "查看全部"
+        feedAll.visibility = if (placeFilter.isNotEmpty() || active != null) View.VISIBLE else View.GONE
+        feedAll.setOnClickListener {
+            if (placeFilter.isNotEmpty()) {
+                placeFilter = ""
+                renderFeed()
+            } else {
+                applyCircle(null)
+            }
         }
         finishRefresh()
     }

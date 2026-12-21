@@ -29,6 +29,9 @@ import com.example.applicationoneapp.common.Ui
 import com.example.applicationoneapp.common.Ui.mono
 import com.example.applicationoneapp.data.CirclesApi
 import com.example.applicationoneapp.data.LibraryStore
+import com.example.applicationoneapp.data.PlaceStore
+import com.example.applicationoneapp.ui.widget.AvatarView
+import com.example.applicationoneapp.ui.widget.placeChip
 import com.example.applicationoneapp.ui.widget.pressFeedback
 import com.example.applicationoneapp.ui.widget.sdpI
 import org.json.JSONArray
@@ -53,15 +56,6 @@ class PostDetailActivity : AppCompatActivity() {
     }
 
     private val dark get() = ThemePrefs.isDark(this)
-
-    private val avatarPalette = listOf(
-        R.color.tint_blue_bg to R.color.tint_blue_fg,
-        R.color.tint_rose_bg to R.color.tint_rose_fg,
-        R.color.tint_clay_bg to R.color.tint_clay_fg,
-        R.color.tint_sand_bg to R.color.tint_sand_fg,
-        R.color.tint_purple_bg to R.color.tint_purple_fg,
-        R.color.tint_sage_bg to R.color.tint_sage_fg,
-    )
 
     private val circleColors = mapOf(
         "学习互助" to (R.color.tint_blue_bg to R.color.tint_blue_fg),
@@ -151,6 +145,7 @@ class PostDetailActivity : AppCompatActivity() {
                 commentCount = o.optInt("commentCount"),
                 createdAt = o.optString("createdAt"),
                 likedByMe = o.optBoolean("likedByMe"),
+                authorAvatar = o.optString("authorAvatar"),
             )
         } catch (e: Exception) {
             null
@@ -199,7 +194,6 @@ class PostDetailActivity : AppCompatActivity() {
             return
         }
         val circle = circleColors[p.circle] ?: circleColors.values.first()
-        val avatar = avatarPalette[(p.ownerId.hashCode() and Int.MAX_VALUE) % avatarPalette.size]
 
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -208,19 +202,19 @@ class PostDetailActivity : AppCompatActivity() {
         }
         body.addView(card, LinearLayout.LayoutParams(MP, WC))
 
-        // 作者行
-        val top = LinearLayout(this).apply {
+        // 作者行：点头像 / 昵称进入发帖人主页
+        val authorBox = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            isClickable = true
+            setOnClickListener { openAuthor(p) }
+            pressFeedback(0.95f)
         }
-        top.addView(TextView(this).apply {
-            text = p.authorName.ifBlank { "?" }.take(1)
-            textSize = 15f
-            gravity = Gravity.CENTER
-            setTextColor(Ui.color(this@PostDetailActivity, avatar.second))
-            background = Ui.oval(Ui.color(this@PostDetailActivity, avatar.first))
+        card.addView(authorBox, LinearLayout.LayoutParams(MP, WC))
+        authorBox.addView(AvatarView(this).apply {
+            bind(p.ownerId, p.authorName, p.authorAvatar, 15f)
         }, LinearLayout.LayoutParams(sdpI(42f), sdpI(42f)))
-        top.addView(LinearLayout(this).apply {
+        authorBox.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(sdpI(12f), 0, 0, 0)
             addView(TextView(this@PostDetailActivity).apply {
@@ -236,7 +230,12 @@ class PostDetailActivity : AppCompatActivity() {
                 setPadding(0, sdpI(3f), 0, 0)
             })
         }, LinearLayout.LayoutParams(0, WC, 1f))
-        card.addView(top, LinearLayout.LayoutParams(MP, WC))
+        authorBox.addView(TextView(this).apply {
+            text = "主页 ›"
+            textSize = 11f
+            setTextColor(Pal.ink3(this@PostDetailActivity))
+            setPadding(sdpI(6f), sdpI(4f), 0, sdpI(4f))
+        })
 
         // 圈子标签
         card.addView(TextView(this).apply {
@@ -249,13 +248,19 @@ class PostDetailActivity : AppCompatActivity() {
 
         // 正文
         val linked = LibraryStore.splitLink(p.content)
+        val placed = PlaceStore.splitPlace(linked.body)
         card.addView(TextView(this).apply {
-            text = linked.body
+            text = placed.body
             textSize = 16f
             setTextColor(Pal.ink(this@PostDetailActivity))
             setLineSpacing(0f, 1.6f)
             setPadding(0, sdpI(12f), 0, 0)
         }, LinearLayout.LayoutParams(MP, WC))
+
+        // 地点标签
+        if (placed.place.isNotEmpty()) {
+            card.addView(placeChip(this, placed.place), LinearLayout.LayoutParams(WC, WC).apply { topMargin = sdpI(12f) })
+        }
 
         // 关联的资料库资料
         if (linked.itemId.isNotEmpty()) {
@@ -346,6 +351,16 @@ class PostDetailActivity : AppCompatActivity() {
     private fun openLibrary(id: String) {
         startActivity(Intent(this, LibraryActivity::class.java).apply {
             putExtra(LibraryActivity.EXTRA_OPEN_ID, id)
+        })
+        overridePendingTransition(R.anim.route_in, R.anim.route_out)
+    }
+
+    /** 点头像 / 昵称进入发帖人主页 */
+    private fun openAuthor(p: CirclesApi.RemotePost) {
+        startActivity(Intent(this, UserProfileActivity::class.java).apply {
+            putExtra(UserProfileActivity.EXTRA_OWNER_ID, p.ownerId)
+            putExtra(UserProfileActivity.EXTRA_AUTHOR_NAME, p.authorName)
+            putExtra(UserProfileActivity.EXTRA_AVATAR_URL, p.authorAvatar)
         })
         overridePendingTransition(R.anim.route_in, R.anim.route_out)
     }
