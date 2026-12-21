@@ -48,6 +48,8 @@ def get_token():
 
 TOKEN = get_token()
 
+import time
+
 def api(method, path, body=None):
     url = f"https://api.github.com/repos/{OWNER}/{REPO}" + path
     data = json.dumps(body).encode() if body is not None else None
@@ -57,11 +59,18 @@ def api(method, path, body=None):
     req.add_header("X-GitHub-Api-Version", "2022-11-28")
     if data:
         req.add_header("Content-Type", "application/json")
-    try:
-        with urllib.request.urlopen(req) as r:
-            return r.status, json.loads(r.read().decode() or "{}")
-    except urllib.error.HTTPError as e:
-        return e.code, json.loads(e.read().decode() or "{}")
+    last_err = None
+    for attempt in range(6):
+        try:
+            with urllib.request.urlopen(req, timeout=60) as r:
+                return r.status, json.loads(r.read().decode() or "{}")
+        except urllib.error.HTTPError as e:
+            return e.code, json.loads(e.read().decode() or "{}")
+        except Exception as e:
+            last_err = e
+            print(f"  [retry {attempt+1}/6] {method} {path}: {type(e).__name__}: {e}", flush=True)
+            time.sleep(2 * (attempt + 1))
+    raise SystemExit(f"API 多次重试失败: {method} {path}: {last_err}")
 
 def git(*args):
     return subprocess.check_output(["git"] + list(args), encoding="utf-8", errors="replace").strip()
@@ -122,6 +131,9 @@ import base64
 def upload_blob_b64(sha):
     if sha in uploaded:
         return
+    if not need_upload(sha, 'blob'):
+        uploaded[sha] = 'blob'
+        return
     content = cat_blob(sha)
     b64 = base64.b64encode(content).decode()
     st, r = api("POST", "/git/blobs", {"content": b64, "encoding": "base64"})
@@ -141,6 +153,9 @@ def tree_entries(sha):
 
 def upload_tree(sha):
     if sha in uploaded:
+        return
+    if not need_upload(sha, 'tree'):
+        uploaded[sha] = 'tree'
         return
     entries = tree_entries(sha)
     tree = []
@@ -197,6 +212,16 @@ def parse_ident(ident):
     tz = rest[1]
     return name, email, ts, tz
 
+from datetime import datetime, timezone, timedelta
+
+def gh_date(ts, tz):
+    # GitHub 要求 ISO-8601: 2026-12-21T19:40:00+08:00
+    sign = 1 if tz[0] == '+' else -1
+    hh = int(tz[1:3])
+    mm = int(tz[3:5])
+    off = timezone(sign * timedelta(hours=hh, minutes=mm))
+    return datetime.fromtimestamp(ts, off).isoformat()
+
 # 5. 逐个上传 commit（保序）
 last_sha = remote_head_sha
 for csha in commits:
@@ -211,8 +236,8 @@ for csha in commits:
     }
     a_name, a_email, a_ts, a_tz = parse_ident(author)
     c_name, c_email, c_ts, c_tz = parse_ident(committer)
-    body["author"] = {"name": a_name, "email": a_email, "date": f"{a_ts} {a_tz}"}
-    body["committer"] = {"name": c_name, "email": c_email, "date": f"{c_ts} {c_tz}"}
+    body["author"] = {"name": a_name, "email": a_email, "date": gh_date(a_ts, a_tz)}
+    body["committer"] = {"name": c_name, "email": c_email, "date": gh_date(c_ts, c_tz)}
     st, r = api("POST", "/git/commits", body)
     if st != 201:
         raise SystemExit(f"上传 commit {csha} 失败: {st} {r}")
