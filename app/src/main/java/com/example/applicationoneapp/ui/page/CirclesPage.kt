@@ -72,10 +72,7 @@ class CirclesPage(
     private lateinit var feedTitle: TextView
     private lateinit var feedAll: TextView
     private lateinit var feed: LinearLayout
-    private lateinit var sortLatest: TextView
-    private lateinit var sortHot: TextView
     private var active: String? = null
-    private var hotSort = false
     private var loading = false
     /** 地点筛选（点动态里的地点标签触发）；空串表示不筛 */
     private var placeFilter = ""
@@ -166,37 +163,9 @@ class CirclesPage(
         }
         feedHead.addView(feedAll, LinearLayout.LayoutParams(WC, WC))
 
-        val sortBox = LinearLayout(ctx).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(0, 0, 0, ctx.sdpI(12f))
-            background = Ui.rounded(ctx, Ui.color(ctx, R.color.seg_track), 11f)
-        }
-        root.addView(sortBox, LinearLayout.LayoutParams(MP, WC))
-        sortLatest = sortPill("最新", true)
-        sortHot = sortPill("最热", false)
-        sortBox.addView(sortLatest, LinearLayout.LayoutParams(0, WC, 1f))
-        sortBox.addView(sortHot, LinearLayout.LayoutParams(0, WC, 1f))
-        sortLatest.setOnClickListener { setSort(false) }
-        sortHot.setOnClickListener { setSort(true) }
-
         // ---- 动态列表
         feed = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
         root.addView(feed, LinearLayout.LayoutParams(MP, WC))
-    }
-
-    private fun sortPill(label: String, on: Boolean): TextView = TextView(context).apply {
-        text = label
-        textSize = 13f
-        gravity = Gravity.CENTER
-        setPadding(0, context.sdpI(9f), 0, context.sdpI(9f))
-        setOn(on)
-        pressFeedback(0.96f)
-    }
-
-    private fun TextView.setOn(on: Boolean) {
-        setTextColor(if (on) Pal.onInk(context) else Pal.ink2(context))
-        background = if (on) Ui.rounded(context, Pal.ink(context), 9f) else null
-        typeface = Typeface.create("sans-serif", if (on) Typeface.BOLD else Typeface.NORMAL)
     }
 
     private fun composer(): View {
@@ -617,13 +586,6 @@ class CirclesPage(
     private fun latestPost(post: CirclesApi.RemotePost): CirclesApi.RemotePost =
         remotePosts.firstOrNull { it.id == post.id } ?: post
 
-    private fun setSort(hot: Boolean) {
-        hotSort = hot
-        sortLatest.setOn(!hot)
-        sortHot.setOn(hot)
-        reload()
-    }
-
     private fun applyCircle(name: String?) {
         active = name
         placeFilter = ""
@@ -649,11 +611,10 @@ class CirclesPage(
         loading = true
         val ctx = context
         val circle = active
-        val hot = hotSort
         val ownerId = AuthStore.email(ctx).ifBlank { "anonymous" }
         executor.execute {
             try {
-                val posts = CirclesApi.listPosts(circle, if (hot) "hot" else "latest", ownerId)
+                val posts = CirclesApi.listPosts(circle, "latest", ownerId)
                 ctx.mainHandler().post {
                     loading = false
                     remotePosts = posts
@@ -695,9 +656,7 @@ class CirclesPage(
         }
         feedTitle.text = when {
             placeFilter.isNotEmpty() -> "「$placeFilter」的动态"
-            active != null && hotSort -> "「$active」热门动态"
             active != null -> "「$active」最新动态"
-            hotSort -> "热门动态"
             else -> "最新动态"
         }
         feedAll.text = if (placeFilter.isNotEmpty()) "清除筛选" else "查看全部"

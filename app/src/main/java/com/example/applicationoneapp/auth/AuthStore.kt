@@ -63,7 +63,8 @@ object AuthStore {
     fun signIn(ctx: Context, email: String, name: String? = null, method: String = "邮箱验证码") {
         sp(ctx).edit(commit = true) {
             putString(KEY_EMAIL, email.trim().lowercase())
-            putString(KEY_NAME, name?.trim().orEmpty())
+            // 登录模式不带 name，保留本机已有昵称；换设备/清数据时由登录后的 profiles 同步补回
+            if (name != null) putString(KEY_NAME, name.trim())
             putString(KEY_METHOD, method)
             putLong(KEY_SINCE, System.currentTimeMillis())
         }

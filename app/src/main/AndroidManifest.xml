@@ -10,8 +10,6 @@
 
     <!-- 开发者测试插件：流体云卡片推送到下拉通知栏 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <!-- 流体云卡片的「开启免打扰」开关 -->
-    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
 
     <!-- 圈子发布选图：API 33+ 用细分媒体权限，旧版本退回整读 -->
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
@@ -192,7 +190,7 @@
             android:exported="false"
             android:theme="@style/Theme.UniHub" />
 
-        <!-- 开发者测试：课程表流体云预览 + 免打扰开关 -->
+        <!-- 开发者测试：课程表流体云预览 -->
         <activity
             android:name=".ui.DevTestActivity"
             android:exported="false"
@@ -204,13 +202,12 @@
             android:exported="false"
             android:theme="@style/Theme.UniHub" />
 
-        <!-- 流体云通知栏卡片：免打扰按钮 + 每分钟刷新倒计时。
+        <!-- 流体云通知栏卡片：每分钟刷新倒计时。
              广播用 setPackage 限定本包，exported=false 只收自家发出的。 -->
         <receiver
             android:name=".ui.FluidCloudReceiver"
             android:exported="false">
             <intent-filter>
-                <action android:name="com.example.applicationoneapp.fluidcloud.DND" />
                 <action android:name="com.example.applicationoneapp.fluidcloud.TICK" />
             </intent-filter>
         </receiver>

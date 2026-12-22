@@ -32,6 +32,7 @@ import com.example.applicationoneapp.common.Pal
 import com.example.applicationoneapp.common.ThemePrefs
 import com.example.applicationoneapp.common.Ui
 import com.example.applicationoneapp.common.Ui.mono
+import com.example.applicationoneapp.data.ProfileApi
 import com.example.applicationoneapp.ui.widget.InkBlobs
 import com.example.applicationoneapp.ui.widget.ToastView
 import com.example.applicationoneapp.ui.widget.pressFeedback
@@ -480,11 +481,7 @@ class LoginActivity : AppCompatActivity() {
         hideError()
         setBusy(true, "登录中…")
         toast.show("调试直通：已跳过验证码")
-        AuthStore.signIn(this, DEV_BYPASS_EMAIL, DEV_BYPASS_NAME, "调试直通")
-        handler.postDelayed({
-            if (isFinishing || isDestroyed) return@postDelayed
-            goMain()
-        }, 240)
+        finishLogin(DEV_BYPASS_EMAIL, DEV_BYPASS_NAME, "调试直通")
         return true
     }
 
@@ -563,11 +560,7 @@ class LoginActivity : AppCompatActivity() {
         setBusy(true, if (mode == MODE_REGISTER) "注册中…" else "登录中…")
         // 注册模式把昵称一并写入；登录模式不带 name，沿用已有昵称
         val name = if (mode == MODE_REGISTER) nameField.text.toString().trim().ifEmpty { null } else null
-        AuthStore.signIn(this, email, name, if (mode == MODE_REGISTER) "邮箱验证码（注册）" else "邮箱验证码")
-        handler.postDelayed({
-            if (isFinishing || isDestroyed) return@postDelayed
-            goMain()
-        }, 240)
+        finishLogin(email, name, if (mode == MODE_REGISTER) "邮箱验证码（注册）" else "邮箱验证码")
     }
 
     private fun enterStep2(clearCode: Boolean, restore: Boolean = false, sent: Boolean = true) {
@@ -672,6 +665,37 @@ class LoginActivity : AppCompatActivity() {
             val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return@postDelayed
             imm.showSoftInput(v, InputMethodManager.SHOW_IMPLICIT)
         }, 140)
+    }
+
+    /**
+     * 登录成功：写本地登录态 → 同步一次服务端资料到本地缓存 → 进主界面。
+     * 同步只发生在登录时，「我」页平时只读 AuthStore 本地缓存，不每次查数据库。
+     * 同一邮箱换设备 / 重装后登录，昵称与头像从 profiles 表拉回来，实现账号同步。
+     */
+    private fun finishLogin(email: String, name: String?, method: String) {
+        AuthStore.signIn(this, email, name, method)
+        val entered = java.util.concurrent.atomic.AtomicBoolean(false)
+        val enterOnce = {
+            if (entered.compareAndSet(false, true) && !isFinishing && !isDestroyed) goMain()
+        }
+        // 网络异常时最多等 2.5s，避免登录页卡在转圈
+        handler.postDelayed(enterOnce, 2500)
+        io.execute {
+            syncProfileOnLogin(this, email)
+            runOnUiThread(enterOnce)
+        }
+    }
+
+    private fun syncProfileOnLogin(ctx: Context, email: String) {
+        val server = runCatching { ProfileApi.get(email) }.getOrNull()
+        if (server != null) {
+            // 服务端已有资料：以服务端为准，同步昵称与头像到本地
+            if (server.displayName.isNotBlank()) AuthStore.setName(ctx, server.displayName)
+            AuthStore.setAvatarUrl(ctx, server.avatarUrl)
+        } else {
+            // 首次登录、服务端暂无资料行：把本机昵称 / 头像推上去，供其它设备同步
+            runCatching { ProfileApi.save(email, AuthStore.displayName(ctx), AuthStore.avatarUrl(ctx)) }
+        }
     }
 
     private fun goMain() {

@@ -7,7 +7,6 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.graphics.Color
 import android.os.Build
 import android.os.SystemClock
 import android.widget.RemoteViews
@@ -21,15 +20,14 @@ import com.example.applicationoneapp.data.FluidCloud
  * 把课程表流体云推到系统下拉通知栏。
  *
  * 这是标准 Android 能做到的最接近「系统流体云」的形态：
- * 一条 ongoing 通知 + 自定义 RemoteViews 卡片，能下拉展开、点开回页面、
- * 点通知里的按钮切 DND，倒计时靠 AlarmManager 每分钟重发通知刷新。
+ * 一条 ongoing 通知 + 自定义 RemoteViews 卡片，能下拉展开、点开回页面，
+ * 倒计时靠 AlarmManager 每分钟重发通知刷新；内容取 [FluidCloud.display]（优先开发者测试页改过的样例）。
  * 它进的是通知栏，不是厂商 SystemUI 那颗真·灵动岛胶囊（那个要白名单 SDK）。
  */
 object FluidCloudNotifier {
 
     const val CHANNEL_ID = "fluid_cloud"
     const val NOTIFICATION_ID = 20261210
-    const val ACTION_DND = "com.example.applicationoneapp.fluidcloud.DND"
     const val ACTION_TICK = "com.example.applicationoneapp.fluidcloud.TICK"
 
     private const val SP = "fluid_cloud_notify"
@@ -65,7 +63,7 @@ object FluidCloudNotifier {
     fun push(ctx: Context) {
         if (!canPost(ctx)) return
         createChannel(ctx)
-        val s = FluidCloud.snapshot(ctx)
+        val s = FluidCloud.display(ctx)
 
         val notification = NotificationCompat.Builder(ctx, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_fluid)
@@ -104,12 +102,6 @@ object FluidCloudNotifier {
             setTextViewText(R.id.fc_place, s.place)
             setTextViewText(R.id.fc_course, s.course)
             setTextViewText(R.id.fc_countdown, s.countdown)
-            setTextViewText(R.id.fc_dnd, if (s.dndOn) "关闭免打扰" else "开启免打扰")
-            setTextColor(
-                R.id.fc_dnd,
-                if (s.dndOn) Color.WHITE else Color.parseColor("#FFE8663A")
-            )
-            setOnClickPendingIntent(R.id.fc_dnd, dndIntent(ctx))
         }
 
     private fun flags(): Int =
@@ -120,10 +112,6 @@ object FluidCloudNotifier {
         ctx, 10,
         Intent(ctx, DevTestActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
         flags(),
-    )
-
-    private fun dndIntent(ctx: Context): PendingIntent = PendingIntent.getBroadcast(
-        ctx, 11, Intent(ACTION_DND).setPackage(ctx.packageName), flags(),
     )
 
     private fun tickIntent(ctx: Context): PendingIntent = PendingIntent.getBroadcast(

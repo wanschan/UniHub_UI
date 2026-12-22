@@ -51,11 +51,11 @@
 </head>
 <body>
 <div id="sky"></div>
-<div id="loading"><div class="dot"></div><div>正在加载校园模型</div></div>
+<div id="loading"><div class="dot"></div><div>正在加载图书馆模型</div></div>
 <div id="toast"></div>
 
 <div id="bar">
-  <button class="chip on" id="cNeighbor">周边</button>
+  <button class="chip" id="cReset">复位</button>
   <button class="chip" id="cDusk">黄昏</button>
   <button class="chip" id="cRotate">环绕</button>
   <button class="chip" id="cView">鸟瞰</button>
@@ -149,7 +149,7 @@ function applyPreset(on){
   const tex = new THREE.CanvasTexture(cv);
   tex.anisotropy = 4;
   const plane = new THREE.Mesh(
-    new THREE.PlaneGeometry(92, 34),
+    new THREE.PlaneGeometry(132, 132),
     new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, opacity: 0.85 })
   );
   plane.rotation.x = -Math.PI / 2;
@@ -159,14 +159,12 @@ function applyPreset(on){
 })();
 
 // ---- 交互 -------------------------------------------------------------
-const cNeighbor = document.getElementById('cNeighbor');
+const cReset    = document.getElementById('cReset');
 const cDusk     = document.getElementById('cDusk');
 const cRotate   = document.getElementById('cRotate');
 const cView     = document.getElementById('cView');
 const toastEl   = document.getElementById('toast');
 
-const floors = [];
-const neighbors = [];
 let toastTimer = null;
 function toast(msg){
   toastEl.textContent = msg;
@@ -175,11 +173,10 @@ function toast(msg){
   toastTimer = setTimeout(() => toastEl.classList.remove('on'), 1500);
 }
 
-cNeighbor.onclick = () => {
-  const show = !cNeighbor.classList.contains('on');
-  cNeighbor.classList.toggle('on', show);
-  neighbors.forEach(n => n.visible = show);
-  toast(show ? '显示周边建筑' : '只看这一栋');
+cReset.onclick = () => {
+  viewIdx = 0;
+  applyView(0, false);
+  toast('复位视角');
 };
 cDusk.onclick = () => {
   const on = !cDusk.classList.contains('on');
@@ -238,9 +235,9 @@ function fitDir(dir, padY){
 }
 
 const VIEWS = [
-  { name: '鸟瞰', dir: [0.70, 0.52, 0.72], pad: 1.02 },
-  { name: '人视', dir: [0.80, 0.17, 0.58], pad: 1.14 },
-  { name: '正立面', dir: [0.02, 0.16, 1.0], pad: 1.16 },
+  { name: '鸟瞰', dir: [0.72, 0.56, 0.74], pad: 1.02 },
+  { name: '人视', dir: [0.74, 0.18, 0.66], pad: 1.12 },
+  { name: '正立面', dir: [0.02, 0.16, 1.0], pad: 1.14 },
 ];
 let viewIdx = 0;
 
@@ -268,43 +265,29 @@ cView.onclick = () => {
 };
 
 // ---- 载入模型 ---------------------------------------------------------
+let pickRoot = null;
 const loader = new THREE.GLTFLoader();
 loader.parse(b64buf(GLB_B64), '', (gltf) => {
   const root = gltf.scene;
   scene.add(root);
+  pickRoot = root;
 
   root.traverse((o) => {
     if (!o.isMesh) return;
     o.castShadow = true;
     o.receiveShadow = true;
   });
+  // 深色模式下把自带白色大地板压暗，避免刺眼白块
+  const isDark = QS.get('dark') === '1';
   root.traverse((o) => {
-    const n = o.name || '';
-    if (n.startsWith('Floor_')) floors.push(o);
-    if (n.startsWith('Neighbor_')) neighbors.push(o);
-  });
-  floors.sort((a, b) => a.name.localeCompare(b.name));
-  floors.forEach(f => f.traverse(o => { if (o.isMesh) o.material = o.material.clone(); }));
-
-  neighbors.forEach(nb => nb.traverse(o => {
-    if (!o.isMesh) return;
+    if (!o.isMesh || o.name !== 'Plane') return;
     const m = o.material;
-    m.transparent = true;
-    m.opacity = 0.20;
-    m.depthWrite = false;
-    m.side = THREE.DoubleSide;
-    m.roughness = 0.55;
-    o.renderOrder = 4;
-    const line = new THREE.LineSegments(
-      new THREE.EdgesGeometry(o.geometry, 24),
-      new THREE.LineBasicMaterial({ color: 0x5d7d99, transparent: true, opacity: 0.42, depthWrite: false })
-    );
-    line.renderOrder = 5;
-    o.add(line);
-  }));
+    if (!m || !m.color) return;
+    if (isDark) { m.color.setHex(0x22262a); o.receiveShadow = false; }
+  });
 
-  // 相机取景只算主体楼，避免被远处体块撑大
-  focusBox = new THREE.Box3(new THREE.Vector3(-33.4, 0, -8.6), new THREE.Vector3(33.4, 22.2, 8.6));
+  // 相机取景只算图书馆主体，排除 250m 大地板
+  focusBox = new THREE.Box3(new THREE.Vector3(-46.0, 0, -43.0), new THREE.Vector3(46.5, 34.0, 52.5));
   applyView(0, true);
 
   window.__ready = true;
@@ -316,37 +299,28 @@ loader.parse(b64buf(GLB_B64), '', (gltf) => {
   try { if (window.AndroidMap) window.AndroidMap.onError(String(e)); } catch (err) {}
 });
 
-// ---- 楼层点击 ---------------------------------------------------------
+// ---- 构件轻点提示 -----------------------------------------------------
 const ray = new THREE.Raycaster();
 const ndc = new THREE.Vector2();
-let picked = null, downAt = 0, downX = 0, downY = 0;
-
-function findFloorNode(o){ let p = o; while (p) { if ((p.name||'').startsWith('Floor_')) return p; p = p.parent; } return null; }
-function setEmissive(node, hex){
-  if (!node) return;
-  node.traverse(o => { if (o.isMesh && o.material && o.material.emissive) o.material.emissive.setHex(hex); });
-}
+let downAt = 0, downX = 0, downY = 0;
 
 renderer.domElement.addEventListener('pointerdown', (e) => { downAt = Date.now(); downX = e.clientX; downY = e.clientY; });
 renderer.domElement.addEventListener('pointerup', (e) => {
   // 只有"轻点"才算选择，拖动旋转不触发
   if (Date.now() - downAt > 320) return;
   if (Math.abs(e.clientX - downX) > 12 || Math.abs(e.clientY - downY) > 12) return;
+  if (!pickRoot) return;
 
   const r = renderer.domElement.getBoundingClientRect();
   ndc.x = ((e.clientX - r.left) / r.width) * 2 - 1;
   ndc.y = -((e.clientY - r.top) / r.height) * 2 + 1;
   ray.setFromCamera(ndc, camera);
-  const hits = ray.intersectObjects(floors, true);
-  const node = hits.length ? findFloorNode(hits[0].object) : null;
-
-  if (picked === node) { setEmissive(picked, 0x000000); picked = null; return; }
-  setEmissive(picked, 0x000000);
-  picked = node;
-  if (picked) {
-    setEmissive(picked, dusk ? 0x3a2a12 : 0x2e2413);
-    toast(picked.name.replace('Floor_', '') + ' 层');
-  }
+  const hits = ray.intersectObject(pickRoot, true);
+  if (!hits.length) return;
+  let name = hits[0].object.name || '';
+  name = name.replace(/^(MESH_|CURVE_|FONT_)/, '');
+  if (name === 'Plane' || !name) return;
+  toast(name.length > 22 ? name.slice(0, 22) + '…' : name);
 });
 
 // ---- 循环 -------------------------------------------------------------

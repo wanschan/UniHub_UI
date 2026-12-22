@@ -10,7 +10,7 @@
 ![minSdk](https://img.shields.io/badge/minSdk-24-3DDC84?logo=android&logoColor=white)
 ![targetSdk](https://img.shields.io/badge/targetSdk-37-3DDC84?logo=android&logoColor=white)
 ![No XML](https://img.shields.io/badge/Layout-XML%20Free-E8663A)
-![version](https://img.shields.io/badge/version-26w52a-E8663A)
+![version](https://img.shields.io/badge/version-26w52b-E8663A)
 ![License](https://img.shields.io/badge/License-未声明-lightgrey)
 
 </div>
@@ -653,44 +653,24 @@ python tools/pages_deploy.py        # 建仓/更新 → 开 Pages → 等构建 
 
 ## 更新公告
 
-### 26w52a · 2026-12-21
+### 26w52b · 2026-12-22
 
-圈子里能点开头像 / 昵称进发帖人主页，看用户名和 TA 的全部动态；头像支持自定义上传；美食探店发动态可像 #话题 一样挂地点；关联资料收进「学习互助」。顺带修掉两处闪退。
+三维校园插件地图换成沧州交通学院图书馆 3D 模型；修掉圈子点赞 400，同邮箱登录自动同步昵称头像且「我」页只读本地缓存；删掉「最新 / 最热」排序切换；开发者测试流体云样例可编辑、移除免打扰。
 
 **新增**
 
-- **发帖人主页**：圈子动态流与详情页点头像 / 昵称进入，展示头像、用户名、动态数和 TA 的全部帖子，按 `owner_id` 拉取。
-- **自定义头像**：「我」页点头像从相册选图，压缩后上传 Supabase Storage `avatars` bucket，元数据写 `public.profiles`；统一圆形头像组件，内存缓存 + 网络加载，未设置时退回首字占位。
-- **美食探店挂地点**：发布页在「美食探店」圈可像 #话题 一样挂 📍地点，动态流 / 详情 / 个人主页显示地点 chip 并可按地点筛选。
+- **图书馆 3D 地图**：`沧州交通学院图书馆1.blend` 导出为 glTF 2.0 GLB（674 mesh / 74240 verts），校名「沧州交通学院」「圖書舘」与曲线转 MESH 后内联进单文件离线页面；底部「复位 / 黄昏 / 环绕 / 鸟瞰」，轻点构件弹名称，深色模式压暗自带白地板。
+- **流体云样例可编辑**：开发者测试卡片的四个文字可直接点开修改，300ms 防抖同步已显示通知。
 
 **改进 / 修复**
 
-- 关联资料只在「学习互助」圈显示，地点只在「美食探店」圈显示，切换圈子自动清空。
-- 修复发帖人主页与发布页两处闪退；改昵称 / 头像后旧动态同步更新。
+- **同邮箱账号同步**：登录时从 `profiles` 拉昵称 / 头像写回本地缓存，服务端无行则把本机资料推上去；「我」页只读本地、不每次查库。
+- **圈子点赞 400**：更新 `like_count` 从 `POST` 改 `PATCH`，不再插入缺 `owner_id` 的空行。
+- **圈子页删「最新 / 最热」排序切换**，固定按最新拉取。
+- **移除免打扰整套**：`dndOn` / `ACTION_DND` / `ACCESS_NOTIFICATION_POLICY` 权限与视图一并删掉。
 - 需先在 Supabase SQL Editor 运行 `supabase/migrations/20261221190000_profiles.sql`。
 
-完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w52a` 表示 2026 年第 52 周的第 1 次更新。
-
----
-
-### 26w51f · 2026-12-20
-
-跟上鸿蒙版新增「资料库」插件与内置 PDF 查看器，圈子发动态可关联资料库条目；资料上传改走 Supabase 服务端，跨设备点资料卡片也能打开。
-
-**新增**
-
-- **资料库插件**：十二大学科门类 + 示例资料，分类筛选、上传、查看详情、本人删除；作为常驻内置插件出现在首页 / 总览 / 插件列表。
-- **服务端存储**：文件上传到 Supabase Storage bucket `library`，元数据写入 `public.library_items`；本机只缓存，别的设备按 `file_url` 下载后打开。
-- **内置 PDF 查看器**：原生 `PdfRenderer`，懒渲染 + 页码 + 50%–400% 缩放；远程 PDF 自动下载后渲染。
-- **圈子关联资料**：发布动态时可从资料库挑一份资料挂上，动态流 / 详情显示资料卡片，点击直达资料库打开该资料。
-- **服务端脚本**：`supabase/migrations/20261220140000_library_items.sql` 建表 + RLS + bucket；`tools/check_supabase_library.py` 自检后端。
-
-**改进**
-
-- 圈子分类「考研互助」更名「学习互助」，查询同时兼容历史「考研互助」数据。
-- 其余插件仍从在线插件库获取、不默认预装；资料库是唯一常驻内置插件。
-
-完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w51f` 表示 2026 年第 51 周的第 6 次更新。
+完整变更见 [`CHANGELOG.md`](CHANGELOG.md)。版本号规则：`年数 + w + ISO 周数 + 更新序`，例如 `26w52b` 表示 2026 年第 52 周的第 2 次更新。
 
 ---
 

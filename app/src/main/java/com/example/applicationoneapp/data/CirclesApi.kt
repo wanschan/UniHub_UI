@@ -219,7 +219,13 @@ object CirclesApi {
 
         val cnt = JSONArray(request("GET", "/circles_likes?post_id=eq.$postId&select=id"))
         val likeCount = cnt.length()
-        post("/circles_posts?id=eq.$postId", JSONObject().put("like_count", likeCount), "return=minimal")
+        // 更新已有动态的 like_count 必须用 PATCH（POST 是 INSERT，会插入一条缺 owner_id 的新行报 400）
+        request(
+            "PATCH",
+            "/circles_posts?id=eq.$postId",
+            JSONObject().put("like_count", likeCount).toString(),
+            "return=minimal",
+        )
         return likeCount
     }
 

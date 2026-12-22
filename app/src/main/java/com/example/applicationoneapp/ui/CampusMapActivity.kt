@@ -107,7 +107,7 @@ class CampusMapActivity : AppCompatActivity() {
                 includeFontPadding = false
             })
             addView(TextView(this@CampusMapActivity).apply {
-                text = "拖动旋转 · 双指缩放 · 点楼层高亮"
+                text = "拖动旋转 · 双指缩放 · 轻点看构件"
                 textSize = 11f
                 setTextColor(Pal.ink3(this@CampusMapActivity))
                 setPadding(0, sdpI(4f), 0, 0)
@@ -187,7 +187,7 @@ class CampusMapActivity : AppCompatActivity() {
             indeterminateTintList = Ui.csl(Pal.ink4(this@CampusMapActivity))
         }, LinearLayout.LayoutParams(sdpI(26f), sdpI(26f)))
         addView(TextView(this@CampusMapActivity).apply {
-            text = "正在加载校园模型"
+            text = "正在加载图书馆模型"
             textSize = 12.5f
             setTextColor(Pal.ink3(this@CampusMapActivity))
             setPadding(0, sdpI(14f), 0, 0)

@@ -1,4 +1,34 @@
-# 校园楼栋 3D 模型（男生宿舍 6F）
+# 校园楼栋 3D 模型
+
+当前 App 实景地图用的是 **沧州交通学院图书馆**（`C:\Users\DELL\Documents\沧州交通学院图书馆1.blend`），
+由 Blender 导出为 glTF 2.0 GLB 后内联进 `app/src/main/assets/map/campus.html`。
+下面「男生宿舍 6F」一节是旧模型的历史说明，保留供参考。
+
+## 图书馆模型（当前）
+
+源文件是外部 `.blend`，674 个对象（668 MESH + 4 CURVE + 2 FONT）、102 个材质、无贴图。
+导出前必须把 `CURVE` / `FONT` 转 MESH（校名「沧州交通学院」和「圖書舘」是 FONT，
+不转会在 WebView 里丢字），并取消 `60_环境_桥树灯` 等被 exclude 的集合。
+
+```bash
+"D:/Blender 4.3/blender.exe" -b "C:/Users/DELL/Documents/沧州交通学院图书馆1.blend" \
+    -P tools/model/blender/export_library_glb.py   # -> out/campus.glb
+python make_app_asset.py                            # -> app/src/main/assets/map/campus.html
+```
+
+- `blender/export_library_glb.py`：转 mesh、应用修改器、Y-up 导出 GLB（约 2.4 MB）。
+- `blender/analyze_library.py`：统计包围盒 / 材质 / 字体，用来定取景盒。
+- 主体包围盒（glTF Y-up，米）：X `-45.8..46.1`、Y `0..33.7`、Z `-42.7..52.3`；
+  另有 250.7 × 250.7 的 `Plane` 大地板，`app_template.html` 里取景只算主体。
+- `app_template.html` 针对图书馆：底部四按钮「复位 / 黄昏 / 环绕 / 鸟瞰」，轻点构件弹名称，
+  深色模式把自带白地板压暗；已移除宿舍版的 `Floor_` 楼层高亮与 `Neighbor_` 周边半透明逻辑。
+- 桌面浏览器验证（离线）：Chrome 打开 `app/src/main/assets/map/campus.html?dark=0`（或 `dark=1`）。
+- 旧产物备份：`out/campus.glb.bak`、`app/src/main/assets/map/campus.html.bak`、
+  `app_template_dorm.html.bak`。
+
+---
+
+# 校园楼栋 3D 模型（男生宿舍 6F · 旧）
 
 沧州交通学院 男生宿舍板楼的程序化模型。几何只有一份，从同一份 Python 同时产出
 **GLB**（给 App / 网页渲染）和 **.blend**（给你在 Blender 里改）。

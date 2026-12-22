@@ -89,24 +89,4 @@
             android:textSize="15sp"
             android:textStyle="bold" />
     </LinearLayout>
-
-    <!-- RemoteViews 不支持裸 <View> 当分隔线，用空 TextView + 背景代替 -->
-    <TextView
-        android:layout_width="match_parent"
-        android:layout_height="1dp"
-        android:layout_marginTop="9dp"
-        android:layout_marginBottom="9dp"
-        android:background="#2E313A" />
-
-    <TextView
-        android:id="@+id/fc_dnd"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/bg_fc_dnd"
-        android:gravity="center"
-        android:paddingTop="9dp"
-        android:paddingBottom="9dp"
-        android:text="开启免打扰"
-        android:textColor="#FFE8663A"
-        android:textSize="14sp" />
 </LinearLayout>

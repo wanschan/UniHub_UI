@@ -19,6 +19,37 @@ UniHub 的每一次更新都有一个可读、可排序的编号，规则如下�
 
 ---
 
+## 26w52b · 2026-12-22
+
+> 一句话：三维校园插件地图换成沧州交通学院图书馆模型；修掉圈子点赞 400，同邮箱登录自动同步昵称头像且「我」页只读本地缓存；删掉「最新 / 最热」排序切换；开发者测试流体云样例可编辑、移除免打扰。
+
+### 新增
+
+- **图书馆 3D 地图**（`tools/model/blender/export_library_glb.py` + `tools/model/blender/analyze_library.py`）：把 `沧州交通学院图书馆1.blend` 导出为 glTF 2.0 GLB（674 mesh / 74240 verts / 93 材质），导出前 `unexclude` 全部集合、4 个 `CURVE` 与 2 个 `FONT`（「沧州交通学院」「圖書舘」校名）转 MESH 并应用修改器，避免 WebView 丢字；主体包围盒 X `-45.8..46.1`、Y `0..33.7`、Z `-42.7..52.3`（米，Y-up）。
+- **图书馆 App 模板**（`tools/model/app_template.html`）：`focusBox` 排除 250m 大地板、接触阴影 132×132、三视角重调；底部按钮「周边」→「复位」，轻点构件弹名称，深色模式把自带白地板压暗；移除宿舍版 `Floor_` 楼层高亮与 `Neighbor_` 周边半透明逻辑。`make_app_asset.py` 重新生成 `app/src/main/assets/map/campus.html`（约 3973 KB，单文件离线）。
+- **开发者测试 · 流体云样例可编辑**（`ui/DevTestActivity.kt` + `data/FluidCloud.kt`）：卡片四个文字（时间 / 地点 / 课程 / 倒计时）改为居中 `EditText`，改字写入 `FluidCloud.saveCustom` 的 SharedPreferences，300ms 防抖同步已显示通知；「测试课程表流体云」按钮调 `clearCustom` 恢复课表计算值。
+
+### 改进
+
+- **同邮箱账号同步**（`ui/LoginActivity.kt` + `auth/AuthStore.kt`）：新增 `finishLogin()`，登录时从 `profiles` 拉 `display_name` / `avatar_url` 写回本地缓存（服务端无行则把本机资料推上去），最多等 2.5s 避免卡登录页；`signIn` 在 `name != null` 时才写 `KEY_NAME`，登录模式保留本机昵称。同步只发生在登录，「我」页平时只读 `AuthStore` 本地缓存、不每次查库。
+- **插件库文案同步**（`plugin_repo/manifest.json` + `plugin_repo/p/devtest/index.html`）：开发者测试插件描述改为「样例文字可编辑」，去掉免打扰提示。
+
+### 修复
+
+- **圈子点赞 400**（`data/CirclesApi.kt` 的 `like()`）：更新 `like_count` 原用 `post()`（HTTP POST = INSERT），`?id=eq.` 对 INSERT 无效，插入缺 `owner_id` 的新行触发 `not-null constraint` 报错；改为 `PATCH /circles_posts?id=eq.$postId`。圈子页与详情页共用，一处修好两处。
+- **移除免打扰整套**（`AndroidManifest.xml` / `data/FluidCloud.kt` / `ui/FluidCloudNotifier.kt` / `ui/FluidCloudReceiver.kt` / 通知布局 / `bg_fc_dnd.xml`）：删掉 `dndOn`、`setDnd`、`ACTION_DND`、`ACCESS_NOTIFICATION_POLICY` 权限与相关视图，通知布局精简。
+
+### 移除 / 调整
+
+- **圈子页删「最新 / 最热」排序切换**（`ui/page/CirclesPage.kt`）：删掉「最新动态」下方的分段控件及 `sortLatest` / `sortHot` / `hotSort` / `sortPill` / `setSort`，`reload()` 固定按 `"latest"` 拉取，`feedTitle` 去掉热门分支。
+
+### 已知问题
+
+- 图书馆 3D 地图取景盒按当前模型写死在 `app_template.html`；换其它 `.blend` 需重算 `focusBox` 与接触阴影尺寸。
+- 账号资料同步依赖 Supabase `profiles` 表与 `avatars` bucket；首次部署需在 Supabase SQL Editor 运行 `supabase/migrations/20261221190000_profiles.sql`。
+
+---
+
 ## 26w52a · 2026-12-21
 
 > 一句话：圈子里能点开头像 / 昵称进发帖人主页，看用户名和 TA 的全部动态；头像支持自定义上传；美食探店发动态可像 #话题 一样挂地点；关联资料收进「学习互助」。顺带修掉两处闪退。
